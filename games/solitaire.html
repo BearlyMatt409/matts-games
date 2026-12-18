@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solitaire</title>
+<meta name="claude:search" content="Classic patience card game, Klondike solitaire. Build four suit piles from ace to king by moving cards between seven columns in alternating colours, drawing from the stock. Tap to move.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.felt{--cw:min(calc((100vw - 84px)/7.7),96px);--gap:min(1.2vw,14px)}
+.toprow,.tab{display:grid;grid-template-columns:repeat(7,var(--cw));gap:var(--gap);justify-content:center}
+.toprow{margin-bottom:calc(var(--gap)*1.6)}
+.col{position:relative;min-height:calc(var(--cw)*1.4)}
+.col .c,.col .slot{position:absolute;left:0}
+.c{cursor:pointer;transition:transform .12s}
+.stats{display:flex;gap:16px;flex-wrap:wrap;font-weight:600}
+.stats span{color:var(--mute);font-weight:400}
+.slot{cursor:pointer}
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Solitaire</h1><div class="row"><div class="seg" role="group" aria-label="Draw"><button id="d1" aria-pressed="true">Draw 1</button><button id="d3" aria-pressed="false">Draw 3</button></div></div></div>
+<p class="sub">Build each suit from ace up to king on the four piles at the top. In the columns, stack cards down in alternating colours. Tap a card, then tap where it should go. Tap a card twice to send it to the best spot. Cards that can go up to the top piles go there on one tap.</p>
+<div id="avbar"></div>
+<div class="row" style="justify-content:space-between;margin-bottom:12px"><div class="stats" id="stats"></div><div class="row"><button class="btn alt" id="undo" hidden>Undo</button><button class="btn alt" id="auto">Finish</button><button class="btn" id="newg">New game</button></div></div>
+<div class="felt" id="felt"></div>
+<div class="status" id="status"></div>
+<p class="guess">My guesses, please check: this is Klondike, the most common solitaire, and it starts on Draw 1. The stock can be turned over as many times as you like. Tell me if you meant a different solitaire, like Spider or FreeCell.</p>
+</div>
+<script src="cards.js"></script>
+<script src="avatar.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),K=window.CARDS;
+let G,sel=null;
+function fresh(draw){
+ const d=K.deck(),tab=[];
+ for(let i=0;i<7;i++){tab.push(d.splice(0,i+1).map((c,j)=>({...c,up:j===i})))}
+ return{draw,stock:d.map(c=>({...c,up:false})),waste:[],found:[[],[],[],[]],tab,moves:0,hist:[],t0:Date.now(),won:false};
+}
+const top=a=>a[a.length-1];
+const canFound=(c,f)=>f.length?top(f).s===c.s&&top(f).r===c.r-1:c.r===1;
+const canTab=(c,col)=>col.length?top(col).up&&K.red(top(col).s)!==K.red(c.s)&&top(col).r===c.r+1:c.r===13;
+const snap=()=>{G.hist.push(JSON.stringify({stock:G.stock,waste:G.waste,found:G.found,tab:G.tab,moves:G.moves}));if(G.hist.length>200)G.hist.shift()};
+function pile(where){const[k,i]=where;return k==='w'?G.waste:k==='f'?G.found[i]:G.tab[i]}
+function cardsAt(src){const p=pile(src);return src[0]==='t'?p.slice(src[2]):[top(p)]}
+function move(src,dst){
+ const cs=cardsAt(src);if(!cs.length||!cs[0])return false;
+ const dp=pile(dst);
+ if(dst[0]==='f'){if(cs.length>1||!canFound(cs[0],dp))return false}
+ else if(dst[0]==='t'){if(!canTab(cs[0],dp))return false}else return false;
+ if(src[0]===dst[0]&&src[1]===dst[1])return false;
+ snap();const sp=pile(src);sp.splice(sp.length-cs.length,cs.length);dp.push(...cs);
+ if(src[0]==='t'&&sp.length&&!top(sp).up)top(sp).up=true;
+ G.moves++;return true;
+}
+function autoMove(src){
+ const cs=cardsAt(src);
+ if(cs.length===1)for(let i=0;i<4;i++)if(move(src,['f',i]))return true;
+ for(let i=0;i<7;i++){if(src[0]==='t'&&src[1]===i)continue;if(G.tab[i].length===0&&src[0]==='t'&&src[2]===0)continue;if(move(src,['t',i]))return true}
+ return false;
+}
+function drawStock(){
+ snap();
+ if(!G.stock.length){G.stock=G.waste.reverse().map(c=>({...c,up:false}));G.waste=[]}
+ else{for(let k=0;k<G.draw&&G.stock.length;k++){const c=G.stock.pop();c.up=true;G.waste.push(c)}}
+ G.moves++;
+}
+const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2];
+function tap(src){
+ if(G.won)return;
+ if(sel){const s=sel;sel=null;if(same(s,src)){autoMove(s);return after()}
+  const dst=src[0]==='t'?['t',src[1]]:src[0]==='f'?['f',src[1]]:null;
+  if(dst&&move(s,dst))return after();
+ }
+ const cs=src[0]==='slot'?[]:cardsAt(src);
+ if(cs.length&&cs[0]&&cs[0].up){if(!autoMoveQuick(src))sel=src}
+ after();
+}
+/* a single tap moves straight to a foundation if it can, otherwise selects */
+function autoMoveQuick(src){const cs=cardsAt(src);if(cs.length===1)for(let i=0;i<4;i++)if(move(src,['f',i]))return true;return false}
+function after(){if(G.found.every(f=>f.length===13))G.won=true;draw()}
+function canFinish(){return !G.won&&!G.stock.length&&!G.waste.length&&G.tab.every(c=>c.every(x=>x.up))}
+function finish(){let go=true;while(go){go=false;for(let i=0;i<7;i++)if(G.tab[i].length)for(let f=0;f<4;f++)if(move(['t',i],['f',f])){go=true;break}}after()}
+function AV(){Av.sync($('#avbar'),[{name:'You'}],-1,G.won?[0]:null)}
+function draw(){AV();
+ const step=`calc(var(--cw)*.28)`,dn=`calc(var(--cw)*.12)`;
+ const w=G.waste,wv=w.slice(-(G.draw===3?3:1));
+ let h=`<div class="toprow">`;
+ h+=G.stock.length?K.html(null,{btn:1,back:1,attrs:'data-k="s"'}):`<button class="slot" data-k="s" aria-label="Turn over the stock">↻</button>`;
+ h+=`<div class="col" style="grid-column:span 2">${wv.map((c,j)=>K.html(c,{btn:1,cls:same(sel,['w'])&&j===wv.length-1?'sel':'',attrs:`style="left:calc(var(--cw)*${j*.3})" ${j===wv.length-1?'data-k="w"':'disabled'}`})).join('')||'<div class="slot"></div>'}</div>`;
+ h+=G.found.map((f,i)=>f.length?K.html(top(f),{btn:1,cls:same(sel,['f',i])?'sel':'',attrs:`data-k="f" data-i="${i}"`}):`<button class="slot" data-k="f" data-i="${i}" aria-label="Empty foundation">A</button>`).join('');
+ h+=`</div><div class="tab">`;
+ h+=G.tab.map((col,i)=>{let y='';const parts=col.map((c,j)=>{const s=`<div style="position:absolute;left:0;top:${y?`calc(${y})`:'0'}">${K.html(c.up?c:null,{btn:1,back:!c.up,cls:sel&&sel[0]==='t'&&sel[1]===i&&j>=sel[2]?'sel':'',attrs:`data-k="t" data-i="${i}" data-j="${j}"`})}</div>`;y+=(y?' + ':'')+(c.up?step:dn);return s});
+  const n=col.length,hgt=`calc(var(--cw)*1.4 + ${col.slice(0,-1).map(c=>c.up?'var(--cw)*.28':'var(--cw)*.12').join(' + ')||'0px'})`;
+  return `<div class="col" style="height:${hgt}">${n?parts.join(''):`<button class="slot" data-k="t" data-i="${i}" data-j="0" aria-label="Empty column">K</button>`}</div>`}).join('');
+ h+='</div>';
+ $('#felt').innerHTML=h;
+ $('#felt').querySelectorAll('[data-k]').forEach(b=>b.onclick=e=>{e.stopPropagation();const k=b.dataset.k;
+  if(k==='s'){sel=null;drawStock();return after()}
+  if(k==='w')return tap(['w']);
+  if(k==='f')return tap(['f',+b.dataset.i]);
+  if(k==='t'){const i=+b.dataset.i,j=+b.dataset.j;if(!G.tab[i].length)return tap(['t',i,0]);if(!G.tab[i][j].up)return;return tap(['t',i,j])}});
+ const sec=Math.floor((Date.now()-G.t0)/1000);
+ $('#stats').innerHTML=`<div><span>Moves </span>${G.moves}</div><div><span>Time </span><b id="tm">${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}</b></div><div><span>On piles </span>${G.found.reduce((a,f)=>a+f.length,0)} / 52</div>`;
+ $('#status').textContent=G.won?`You won in ${G.moves} moves!`:sel?'Now tap where it should go.':'';
+ $('#undo').disabled=!G.hist.length;$('#auto').disabled=!canFinish();
+ $('#d1').setAttribute('aria-pressed',G.draw===1);$('#d3').setAttribute('aria-pressed',G.draw===3);
+}
+$('#undo').onclick=()=>{const h=G.hist.pop();if(h){Object.assign(G,JSON.parse(h));sel=null;draw()}};
+$('#auto').onclick=finish;
+$('#newg').onclick=()=>{sel=null;G=fresh(G.draw);draw()};
+$('#d1').onclick=()=>{if(G.draw!==1){sel=null;G=fresh(1);draw()}};$('#d3').onclick=()=>{if(G.draw!==3){sel=null;G=fresh(3);draw()}};
+const tm=setInterval(()=>{if(!G||G.won)return;const e=document.getElementById('tm'),s=Math.floor((Date.now()-G.t0)/1000);if(e)e.textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`},1000);
+const start=d=>{G=d&&d.tab?d:fresh(1);draw()};
+start(null);window.__state=()=>G;
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

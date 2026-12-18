@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Letter Hunt</title>
+<meta name="claude:search" content="Letter Hunt: guess the secret word in six tries. Coloured tiles show which letters are right. Play alone or have a friend pick the word.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:12px 16px;font-weight:700;min-height:24px}
+
+.wg{display:grid;gap:6px;justify-content:center;margin:0 auto 14px}
+.wr{display:grid;gap:6px}
+.lt{width:clamp(40px,11vw,58px);aspect-ratio:1;border-radius:10px;display:grid;place-items:center;font:800 clamp(20px,5vw,30px) Fredoka,Nunito,sans-serif;text-transform:uppercase;background:#fffaf0;color:#3a2516;box-shadow:inset 0 0 0 2px #e6d5b5}
+.lt.f{box-shadow:inset 0 0 0 2px #7a5a3a}
+.lt.g{background:#4f9a5c;color:#fff;box-shadow:none}.lt.y{background:#e9b42e;color:#3a2516;box-shadow:none}.lt.x{background:#8b7b6b;color:#fff;box-shadow:none}
+html:not([data-motion=off]) .wr.shake{animation:shk .35s}
+@keyframes shk{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.kb{display:flex;flex-direction:column;gap:6px;align-items:center;max-width:560px;margin:0 auto}
+.kb div{display:flex;gap:5px;width:100%;justify-content:center}
+.kb button{flex:1;max-width:46px;height:54px;border:0;border-radius:8px;font:800 18px Nunito,sans-serif;background:#f3e6cc;color:#3a2516;cursor:pointer;box-shadow:0 2px 0 #0003;text-transform:uppercase;padding:0}
+.kb button.wide{max-width:84px;flex:1.6;font-size:14px}
+.kb button.g{background:#4f9a5c;color:#fff}.kb button.y{background:#e9b42e}.kb button.x{background:#8b7b6b;color:#fff}
+.setw{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;margin:10px 0}
+.setw input{font:800 22px Fredoka,Nunito,sans-serif;text-transform:uppercase;padding:8px 12px;border-radius:10px;border:2px solid #7a5a3a;width:200px;text-align:center;-webkit-text-security:disc}
+
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Letter Hunt</h1><div class="tools"><div class="seg" id="mode" role="group" aria-label="Who picks the word"><button data-m="solo">Computer picks</button><button data-m="friend">Friend picks</button></div><div class="seg" id="level" role="group" aria-label="Word length"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Guess the secret word. Green means the right letter in the right place, gold means the letter is in the word somewhere else, and grey means it isn't in the word.</p>
+
+<div id="avbar"></div>
+<div id="setup"></div>
+<div class="wg" id="grid"></div>
+<div class="kb" id="kb"></div>
+<div class="say" id="say" style="margin-top:14px"></div>
+<p class="guess">My guesses, please check: Easy words have 4 letters, Medium 5 and Hard 6. You get 6 tries, and each guess must be a real word. With Friend picks, Player 1 types a secret word and Player 2 guesses it.</p>
+</div>
+<script src="level.js"></script><script src="cover.js"></script><script src="avatar.js"></script><script src="words.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+const W=window.WORDS,LEN={easy:4,medium:5,hard:6},TRIES=6;
+let G,mode='solo';try{mode=localStorage.getItem('mg-word-mode')||'solo'}catch(e){}
+const LV=window.Level('word',$('#level'),()=>restart());
+const pickList=n=>W['g'+n].split(' '),valid=n=>{const s=new Set(W['v'+n].split(' '));W['g'+n].split(' ').forEach(x=>s.add(x));return s};
+let VALID={};
+function restart(){Cover.hide();const n=LEN[LV.get()];VALID[n]=VALID[n]||valid(n);
+ G={n,ans:null,rows:[],cur:'',over:false,won:false,keys:{},say:'',P:mode==='solo'?[{name:'You'}]:[{name:'Player 1'},{name:'Player 2'}]};
+ if(mode==='solo'){const L=pickList(n);G.ans=L[Math.floor(Math.random()*L.length)];G.say=`Guess the ${n}-letter word. You have ${TRIES} tries.`}
+ else G.say=`Player 1, type a secret ${n}-letter word. Keep it hidden from Player 2!`;draw()}
+function score(g,a){const r=Array(g.length).fill('x'),left={};for(let i=0;i<a.length;i++)if(g[i]===a[i])r[i]='g';else left[a[i]]=(left[a[i]]||0)+1;
+ for(let i=0;i<g.length;i++)if(r[i]!=='g'&&left[g[i]]){r[i]='y';left[g[i]]--}return r}
+function type(k){if(G.over||!G.ans||Cover.on())return;if(k==='enter')return submit();if(k==='back'){G.cur=G.cur.slice(0,-1);return draw()}
+ if(/^[a-z]$/.test(k)&&G.cur.length<G.n){G.cur+=k;G.say='';draw()}}
+function submit(){if(G.cur.length<G.n){G.say=`The word needs ${G.n} letters.`;return draw(true)}
+ if(!VALID[G.n].has(G.cur)){G.say=`"${G.cur.toUpperCase()}" isn't in my word list. Try another word.`;return draw(true)}
+ const r=score(G.cur,G.ans);G.rows.push({w:G.cur,r});[...G.cur].forEach((c,i)=>{const o=G.keys[c],v=r[i];if(o==='g'||(o==='y'&&v==='x'))return;G.keys[c]=v});G.cur='';
+ const guesser=mode==='solo'?'You':'Player 2';
+ if(r.every(x=>x==='g')){G.over=G.won=true;G.say=`${guesser==='You'?'You win!':'Player 2 wins!'} Found it in ${G.rows.length} ${G.rows.length===1?'try':'tries'}.`}
+ else if(G.rows.length>=TRIES){G.over=true;G.say=mode==='solo'?`Out of tries. The word was ${G.ans.toUpperCase()}. Better luck next time!`:`Out of tries! The word was ${G.ans.toUpperCase()}. Player 1 wins!`}
+ else G.say='';draw()}
+function setWord(v){v=(v||'').toLowerCase().trim();if(v.length!==G.n||!/^[a-z]+$/.test(v)){G.say=`Please type a ${G.n}-letter word, letters only.`;return draw()}
+ if(!VALID[G.n].has(v)){G.say=`"${v.toUpperCase()}" isn't in my word list. Try another.`;return draw()}
+ G.ans=v;G.say='';draw();Cover.show('Pass to Player 2','Player 1 has picked a secret word. No peeking at the screen, Player 1!',"I'm Player 2",()=>{G.say=`Player 2, guess the ${G.n}-letter word. You have ${TRIES} tries.`;draw()})}
+function AV(){Av.sync($('#avbar'),G.P,mode==='solo'||!G.ans?(mode==='solo'?-1:0):1,G.over?(mode==='solo'?(G.won?[0]:[-1]):(G.won?[1]:[0])):null)}
+function draw(shake){AV();
+ $('#setup').innerHTML=mode!=='solo'&&!G.ans?`<div class="setw"><input id="sw" type="password" maxlength="${G.n}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Secret word"><button class="btn" id="swB">Use this word</button></div>`:'';
+ if($('#swB')){$('#swB').onclick=()=>setWord($('#sw').value);$('#sw').onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')setWord($('#sw').value)}}
+ $('#grid').innerHTML=Array.from({length:TRIES},(_,k)=>{const row=G.rows[k],cur=k===G.rows.length&&!G.over;const w=row?row.w:cur?G.cur:'';
+  return `<div class="wr${cur&&shake?' shake':''}" style="grid-template-columns:repeat(${G.n},auto)">${Array.from({length:G.n},(_,i)=>`<div class="lt ${row?row.r[i]:w[i]?'f':''}">${w[i]||''}</div>`).join('')}</div>`}).join('');
+ const R=['qwertyuiop','asdfghjkl','zxcvbnm'];
+ $('#kb').innerHTML=R.map((r,j)=>`<div>${j===2?'<button class="wide" data-k="enter">Enter</button>':''}${[...r].map(c=>`<button data-k="${c}" class="${G.keys[c]||''}">${c}</button>`).join('')}${j===2?'<button class="wide" data-k="back" aria-label="Delete">⌫</button>':''}</div>`).join('');
+ $$('#kb button').forEach(b=>b.onclick=()=>type(b.dataset.k));
+ $$('#mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));$('#say').textContent=G.say||(G.ans&&!G.over?`Guess ${G.rows.length+1} of ${TRIES}.`:'')}
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='Enter')type('enter');else if(e.key==='Backspace')type('back');else if(/^[a-zA-Z]$/.test(e.key))type(e.key.toLowerCase())});
+$$('#mode button').forEach(b=>b.onclick=()=>{if(b.dataset.m===mode)return;mode=b.dataset.m;try{localStorage.setItem('mg-word-mode',mode)}catch(e){}restart()});
+$('#newg').onclick=restart;
+restart();window.__state=()=>G;window.__wd={type,setWord,score};
+
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

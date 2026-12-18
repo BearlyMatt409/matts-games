@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liar's Dice</title>
+<meta name="claude:search" content="Liar's Dice: a bluffing dice game for 2 to 4 players. Everyone hides their dice and bids on how many of a number are on the table. Call Liar! when you think someone is bluffing.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:12px 16px;font-weight:700;min-height:24px}
+
+.felt{display:flex;flex-direction:column;gap:14px}
+.cups{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.cup{background:#00000020;border-radius:14px;padding:10px;text-align:center;color:#efe3d0;font-weight:800}
+.cup.now{outline:3px solid #f2bf5e}
+.cup.out{opacity:.45}
+.dr{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:6px;min-height:44px}
+.d{width:42px;height:42px;display:inline-block;vertical-align:middle}.d svg{width:100%;height:100%;display:block}
+.d.hit svg rect:first-child{fill:#ffe08a}
+.big .d{width:64px;height:64px}
+.hidden{width:42px;height:42px;border-radius:9px;background:linear-gradient(#b5583a,#8e3f27);box-shadow:inset 0 0 0 3px #f2bf5e88}
+.bid{text-align:center;font:800 24px Fredoka,Nunito,sans-serif;color:#ffe2a8;display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap}
+.bid .d{width:40px;height:40px}
+.mine{background:#fffaf0;color:#2a1c12;border-radius:16px;padding:12px;text-align:center}
+.mine h2{margin:0 0 6px;font-size:16px}
+.picker{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:10px}
+.qty{display:flex;align-items:center;gap:6px;font:800 26px Fredoka,Nunito,sans-serif}
+.qty button{width:44px;height:44px;font-size:24px}
+.faces{display:flex;gap:6px}.faces button{border:0;padding:3px;border-radius:10px;background:none;cursor:pointer}
+.faces button[aria-pressed=true]{background:#f2bf5e}
+.faces .d{width:46px;height:46px}
+.blog{font-size:14px;color:#cdd8d2;text-align:center;max-height:96px;overflow:auto}
+
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Liar's Dice</h1><div class="tools"><div class="seg" id="level" role="group" aria-label="Computer difficulty"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Everyone rolls 5 hidden dice. Take turns bidding on how many of one number are on the whole table, or call "Liar!" on the last bid. Lose a die when you're wrong. The last player with dice wins.</p>
+<div id="seats"></div>
+<div id="avbar"></div>
+<div class="felt">
+<div class="bid" id="bid"></div>
+<div class="cups" id="cups"></div>
+<div class="mine" id="mine"></div>
+<div class="blog" id="log"></div>
+</div>
+<div class="say" id="say" style="margin-top:14px"></div>
+<p class="guess">My guesses, please check: 1s are wild and count as any number, so nobody bids on 1s. A raise is more dice, or the same number of dice with a higher face. Whoever loses a die starts the next round.</p>
+</div>
+<script src="level.js"></script><script src="cover.js"></script><script src="seats.js"></script><script src="avatar.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+const PIP={1:[[50,50]],2:[[28,28],[72,72]],3:[[28,28],[50,50],[72,72]],4:[[28,28],[72,28],[28,72],[72,72]],5:[[28,28],[72,28],[50,50],[28,72],[72,72]],6:[[28,26],[72,26],[28,50],[72,50],[28,74],[72,74]]};
+const dieSvg=v=>`<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="3" y="3" width="94" height="94" rx="18" fill="#fffaf0" stroke="#cdb894" stroke-width="3"/>${PIP[v].map(([a,b])=>`<circle cx="${a}" cy="${b}" r="9" fill="${v===1?'#d9472b':'#1d1a16'}"/>`).join('')}</svg>`;
+const D=(v,c='')=>`<span class="d ${c}" aria-label="${v}">${dieSvg(v)}</span>`;
+let G,busy=false,pq=1,pf=2;
+const later=(f,t)=>{const g=G;setTimeout(()=>{if(G===g)f()},t)};
+const SE=window.Seats('liar',$('#seats'),()=>restart());
+const LV=window.Level('liar',$('#level'),()=>restart());
+const nm=i=>G.P[i].name,you=i=>nm(i)==='You',humans=()=>G.P.filter((p,k)=>!p.cpu&&G.n[k]>0).length,alive=()=>G.P.map((_,k)=>k).filter(k=>G.n[k]>0);
+const nextAlive=i=>{let k=i;do k=(k+1)%G.P.length;while(G.n[k]===0);return k};
+function restart(){busy=false;Cover.hide();const P=SE.get();G={P,n:P.map(()=>5),turn:0,view:P.findIndex(p=>!p.cpu),log:[],over:false};newRound(0)}
+function newRound(start){G.dice=G.P.map((_,k)=>Array.from({length:G.n[k]},()=>1+Math.floor(Math.random()*6)).sort());G.bid=null;G.phase='bid';G.turn=start;G.reveal=null;G.log=[];G.say=`New round! Everyone shakes their dice. ${nm(start)} ${you(start)?'start':'starts'} the bidding.`;go()}
+const total=()=>G.n.reduce((a,b)=>a+b,0);
+const higher=(q,f,b)=>!b||q>b.q||(q===b.q&&f>b.f);
+function minRaise(){const b=G.bid;if(!b)return{q:1,f:2};return b.f<6?{q:b.q,f:b.f+1}:{q:b.q+1,f:2}}
+function go(){if(G.over)return;const i=G.turn;
+ if(G.P[i].cpu){if(humans()===1)G.view=G.P.findIndex((p,k)=>!p.cpu&&G.n[k]>0);busy=true;draw();later(()=>{busy=false;cpuAct(i)},1300);return}
+ const r=minRaise();pq=Math.max(pq,r.q);if(!higher(pq,pf,G.bid)){pq=r.q;pf=r.f}
+ if(humans()>1&&G.view!==i){G.view=-1;draw();Cover.show(`Pass to ${nm(i)}`,G.say,`I'm ${nm(i)}`,()=>{G.view=i;draw()});return}
+ G.view=i;draw()}
+function makeBid(i,q,f){if(!higher(q,f,G.bid)||q>total())return false;G.bid={q,f,by:i};const m=`${nm(i)} ${you(i)?'bid':'bids'} ${q} × ${f}${q>1?'s':''}.`;G.log.push(m);G.say=m;G.turn=nextAlive(i);go();return true}
+function call(i){if(!G.bid)return;const b=G.bid,cnt=G.dice.flat().filter(v=>v===b.f||v===1).length;
+ const loser=cnt>=b.q?i:b.by;G.reveal={cnt,f:b.f,loser};G.phase='reveal';G.n[loser]--;
+ G.say=`${nm(i)} ${you(i)?'call':'calls'} "Liar!" on ${nm(b.by)}. There ${cnt===1?'is':'are'} ${cnt} × ${b.f}${cnt===1?'':'s'} (counting 1s). ${cnt>=b.q?`The bid was good, so ${nm(i)} ${you(i)?'lose':'loses'} a die.`:`The bid was a bluff, so ${nm(b.by)} ${you(b.by)?'lose':'loses'} a die.`}`;
+ if(G.n[loser]===0)G.say+=` ${nm(loser)} ${you(loser)?'are':'is'} out of dice!`;
+ if(alive().length===1){G.over=true;const w=alive()[0];G.win=[w];G.say+=' '+(you(w)?'You win! Last one with dice!':G.P[w].cpu&&G.P.filter(p=>!p.cpu).length===1?`${nm(w)} wins. Better luck next time.`:`${nm(w)} wins the game!`)}
+ G.view=-2;draw();if(!G.over&&humans()===0)later(nextRound,3500)}
+function nextRound(){if(G.phase!=='reveal'||G.over)return;const l=G.reveal.loser;newRound(G.n[l]>0?l:nextAlive(l))}
+function cpuAct(i){const lv=LV.get(),mine=G.dice[i],others=total()-mine.length,b=G.bid;
+ const have=f=>mine.filter(v=>v===f||v===1).length,exp=f=>have(f)+others/3,noise=lv==='easy'?(Math.random()*4-1.5):lv==='medium'?(Math.random()*1.6-.6):0;
+ if(b){const e=exp(b.f)+noise;const margin=lv==='hard'?.6:1;if(b.q>e+margin)return call(i)}
+ let best=null;for(let f=2;f<=6;f++){const e=exp(f)+(lv==='hard'?0:noise);for(let q=1;q<=total();q++){if(!higher(q,f,b))continue;const s=e-q+(have(f)*.2);if(q<=Math.max(1,Math.floor(e+.4))&&(!best||s>best.s||(s===best.s&&q<best.q)))best={q,f,s};break}}
+ if(!best){if(b)return call(i);best={...minRaise()}}
+ if(b&&lv==='easy'&&Math.random()<.2){const r=minRaise();best={q:r.q,f:r.f}}
+ makeBid(i,best.q,best.f)}
+function AV(){Av.sync($('#avbar'),G.P,G.phase==='bid'?G.turn:-1,G.over?G.win:null)}
+function draw(){AV();const show=G.phase==='reveal',v=G.view;
+ $('#bid').innerHTML=G.bid?`Bid: ${G.bid.q} × ${D(G.bid.f)} <small style="font-size:15px;color:#cdd8d2">by ${nm(G.bid.by)} · 1s are wild</small>`:`No bid yet <small style="font-size:15px;color:#cdd8d2">· ${total()} dice on the table · 1s are wild</small>`;
+ $('#cups').innerHTML=G.P.map((p,k)=>{const mineShown=!show&&k===v&&v>=0&&!p.cpu;return `<div class="cup ${k===G.turn&&G.phase==='bid'?'now':''} ${G.n[k]===0&&!show?'out':''}">${p.name} · ${G.n[k]} ${G.n[k]===1?'die':'dice'}${show&&G.reveal.loser===k?' (lost one)':''}<div class="dr">${show?G.dice[k].map(x=>D(x,x===G.reveal.f||x===1?'hit':'')).join(''):mineShown?G.dice[k].map(x=>D(x)).join(''):G.dice[k].map(()=>'<span class="hidden"></span>').join('')}</div></div>`}).join('');
+ const myTurn=G.phase==='bid'&&!busy&&!Cover.on()&&v===G.turn&&v>=0&&!G.P[v].cpu;
+ let h='';if(show&&!G.over){h=`<button class="btn" id="nr">Next round</button>`}
+ else if(v>=0&&G.phase==='bid'&&!G.P[v].cpu&&G.n[v]>0){h=`<h2>${humans()>1?nm(v)+"'s":'Your'} dice</h2><div class="dr big">${G.dice[v].map(x=>D(x)).join('')}</div>`;
+  if(myTurn)h+=`<div class="picker"><span>Bid</span><div class="qty"><button class="btn alt" id="qm">−</button><span id="qv">${pq}</span><button class="btn alt" id="qp">+</button></div><span>×</span><div class="faces">${[2,3,4,5,6].map(f=>`<button data-f="${f}" aria-pressed="${f===pf}">${D(f)}</button>`).join('')}</div><button class="btn" id="bidB" ${higher(pq,pf,G.bid)&&pq<=total()?'':'disabled'}>Bid ${pq} × ${pf}s</button>${G.bid?'<button class="btn alt" id="liarB">Liar!</button>':''}</div>`}
+ $('#mine').innerHTML=h;$('#mine').hidden=!h;
+ if($('#qm')){$('#qm').onclick=()=>{pq=Math.max(1,pq-1);draw()};$('#qp').onclick=()=>{pq=Math.min(total(),pq+1);draw()};$$('.faces button').forEach(b=>b.onclick=()=>{pf=+b.dataset.f;draw()});$('#bidB').onclick=()=>makeBid(v,pq,pf);if($('#liarB'))$('#liarB').onclick=()=>call(v)}
+ if($('#nr'))$('#nr').onclick=nextRound;
+ $('#log').innerHTML=G.log.slice(-4).join('<br>');
+ let s=G.say;if(myTurn)s=(s?s+' ':'')+(G.bid?`${humans()>1?nm(v)+', raise':'Raise'} the bid or call "Liar!"`:`${humans()>1?nm(v)+', make':'Make'} the first bid.`);
+ else if(G.phase==='bid'&&G.P[G.turn].cpu)s=(s?s+' ':'')+`${nm(G.turn)} is thinking...`;$('#say').textContent=s}
+$('#newg').onclick=restart;
+restart();window.__state=()=>G;window.__ld={makeBid,call};
+
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

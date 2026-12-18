@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Go Fish</title>
+<meta name="claude:search" content="The card game Go Fish against the computer. Ask for a rank you hold, collect sets of four called books, and draw from the pond when told to go fish. Most books wins.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.felt{--cw:min(17vw,78px);display:flex;flex-direction:column;gap:16px}
+.zone h2{margin:0 0 6px;font-size:15px;font-weight:600;color:#cdd8d2}
+.fan{display:flex;flex-wrap:wrap;gap:4px}
+.fan.tight .c+.c{margin-left:calc(var(--cw)*-.62)}
+.mid{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.pond{position:relative;width:calc(var(--cw)*1.3);height:calc(var(--cw)*1.5)}
+.pond .c{position:absolute}
+.books{display:flex;flex-wrap:wrap;gap:6px}
+.book{background:#ffffff1a;border-radius:8px;padding:3px 8px;font-weight:800}
+.ask{display:flex;flex-wrap:wrap;gap:8px}
+.ask button{min-width:56px}
+.hand{display:flex;flex-wrap:wrap;gap:12px}
+.grp{display:flex}
+.grp .c+.c{margin-left:calc(var(--cw)*-.7)}
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:10px 14px;font-weight:600;position:relative;max-width:520px}
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Go Fish</h1><div class="tools"><div class="seg" id="level" role="group" aria-label="Computer difficulty"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Ask another player for a rank you're holding. If they have any, they hand them all over and you go again. If not, go fish from the pond. Collect all four of a rank to make a book. Most books wins.</p>
+<div id="seats"></div>
+<div id="avbar"></div>
+<div class="felt">
+<div class="opps" id="opps"></div>
+<div class="mid"><div class="pond" id="pond"></div><div style="flex:1 1 240px"><div class="say" id="say"></div></div></div>
+<div class="zone"><h2>Books</h2><div class="row" id="books"></div></div>
+<div class="zone"><h2 id="meH">Your hand</h2><div class="hand" id="hand"></div></div>
+<div class="zone" id="askZone"><h2 id="tgtH">Ask who?</h2><div class="tgt" id="tgt"></div><h2 style="margin-top:10px">Ask for</h2><div class="ask" id="ask"></div></div>
+</div>
+<p class="guess">My guesses, please check: 2 or 3 players get seven cards each, 4 players get five. If you fish the rank you asked for, you go again. If your hand runs out, you draw a card from the pond. With more than one person playing, a cover screen hides each hand while you pass the device.</p>
+</div>
+<script src="cards.js"></script>
+<script src="level.js"></script>
+<script src="cover.js"></script>
+<script src="seats.js"></script>
+<script src="avatar.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),K=window.CARDS;
+let G,busy=false;
+const later=(f,t)=>{const g=G;setTimeout(()=>{if(G===g)f()},t)};
+const rk=r=>K.RK[r];
+const plural=r=>({1:'Aces',11:'Jacks',12:'Queens',13:'Kings',6:'Sixes'}[r]||rk(r)+'s');
+const N=()=>G.P.length;
+const humans=()=>G.P.map((p,i)=>p.cpu?-1:i).filter(i=>i>=0);
+const nm=i=>G.P[i].name;
+const obj=i=>G.P[i].name==='You'?'you':G.P[i].name;
+function fresh(P){const d=K.deck(),n=P.length>=4?5:7;return{P,pond:d,hands:P.map(()=>d.splice(0,n)),books:P.map(()=>[]),turn:0,view:-1,asked:[],tgt:-1,say:''}}
+function sortH(h){h.sort((a,b)=>a.r-b.r||a.s.localeCompare(b.s))}
+function books(p){const h=G.hands[p],got=[];for(let r=1;r<=13;r++){if(h.filter(c=>c.r===r).length===4){G.hands[p]=G.hands[p].filter(c=>c.r!==r);G.books[p].push(r);got.push(r)}}return got}
+const done=()=>G.books.reduce((a,b)=>a+b.length,0)===13;
+function AV(){Av.sync($('#avbar'),G.P,G.turn,done()?(()=>{const m=Math.max(...G.books.map(b=>b.length));return G.P.map((_,i)=>G.books[i].length===m?i:-1).filter(i=>i>=0)})():null)}
+function draw(){AV();
+ const v=G.view;if(v>=0)sortH(G.hands[v]);
+ const others=G.P.map((_,i)=>i).filter(i=>i!==v);
+ $('#opps').innerHTML=others.map(i=>`<div class="opp${i===G.turn&&!done()?' turn':''}"><h2>${nm(i)} (${G.hands[i].length} cards)</h2><div class="fan tight">${G.hands[i].map(()=>K.html(null,{back:1})).join('')||'<span style="font-size:14px">No cards</span>'}</div></div>`).join('');
+ $('#pond').innerHTML=G.pond.length?[0,1,2].slice(0,Math.min(3,G.pond.length)).map(i=>K.html(null,{back:1,attrs:`style="left:${i*6}px;top:${i*4}px"`})).join('')+`<span style="position:absolute;left:0;right:0;bottom:-24px;text-align:center;font-size:13px">${G.pond.length} in pond</span>`:'<span style="font-size:13px">Pond is empty</span>';
+ const bk=b=>b.map(r=>`<span class="book">${rk(r)}</span>`).join('')||'<span class="book" style="opacity:.5">none</span>';
+ $('#books').innerHTML=G.P.map((p,i)=>`<div><small style="color:#efe3d0">${p.name}</small><div class="books">${bk(G.books[i])}</div></div>`).join('');
+ const groups={};if(v>=0)G.hands[v].forEach(c=>(groups[c.r]=groups[c.r]||[]).push(c));
+ $('#hand').innerHTML=v<0?'<span style="font-size:14px">Hands are hidden while the computers play.</span>':Object.values(groups).map(g=>`<div class="grp">${g.map(c=>K.html(c)).join('')}</div>`).join('')||'<span>No cards</span>';
+ $('#meH').textContent=v<0?'Hands':`${nm(v)==='You'?'Your':nm(v)+"'s"} hand (${G.hands[v].length} cards)`;
+ const myTurn=!busy&&!done()&&!Cover.on()&&v>=0&&G.turn===v;
+ const tg=others.filter(i=>G.hands[i].length);
+ if(!tg.includes(G.tgt))G.tgt=tg[0]??-1;
+ $('#askZone').style.display=myTurn?'':'none';
+ $('#tgtH').style.display=$('#tgt').style.display=N()>2?'':'none';
+ $('#tgt').innerHTML=tg.map(i=>`<button class="btn alt" data-t="${i}" aria-pressed="${i===G.tgt}" style="${i===G.tgt?'outline:3px solid #ffe2a8;outline-offset:2px':''}">${nm(i)}</button>`).join('');
+ $('#tgt').querySelectorAll('button').forEach(b=>b.onclick=()=>{G.tgt=+b.dataset.t;draw()});
+ $('#ask').innerHTML=Object.keys(groups).map(r=>`<button class="btn alt" data-r="${r}">${plural(+r)}</button>`).join('')||'<span style="font-size:14px">Nothing to ask for.</span>';
+ $('#ask').querySelectorAll('button').forEach(b=>b.onclick=()=>{if(G.tgt>=0)ask(G.turn,G.tgt,+b.dataset.r)});
+ $('#say').textContent=done()?final():G.say;
+ $('#level').style.display=G.P.some(p=>p.cpu)?'':'none';
+}
+function final(){const m=Math.max(...G.books.map(b=>b.length)),w=G.P.map((_,i)=>i).filter(i=>G.books[i].length===m);
+ if(w.length>1)return `Game over. It's a tie between ${w.map(nm).join(' and ')} with ${m} books each.`;
+ return `Game over. ${nm(w[0])==='You'?'You win':nm(w[0])+' wins'} with ${m} books!`}
+function nextWith(p){for(let k=1;k<=N();k++){const q=(p+k)%N();if(G.hands[q].length||G.pond.length)return q}return -1}
+function giveTurn(nt,msg){
+ if(!G.hands[nt].length&&G.pond.length){G.hands[nt].push(G.pond.pop());books(nt)}
+ G.turn=nt;G.say=msg;
+ if(done()){draw();return}
+ const H=humans();
+ if(G.P[nt].cpu){if(H.length>1)G.view=-1;else G.view=H[0];busy=true;draw();later(cpuTurn,2200);return}
+ if(G.view===nt||H.length===1){G.view=nt;busy=false;G.say=msg+(msg?' ':'')+(nm(nt)==='You'?'Your turn.':`${nm(nt)}'s turn.`);draw();return}
+ busy=true;draw();later(()=>{busy=false;Cover.show(`Pass to ${nm(nt)}`,msg,`I'm ${nm(nt)}`,()=>{G.view=nt;G.say=msg+` Your turn, ${nm(nt)}.`;draw()})},msg?1400:0);
+}
+function ask(p,o,r){
+ if(done())return;
+ const give=G.hands[o].filter(c=>c.r===r),who=nm(p),solo=humans().length===1&&!G.P[p].cpu;
+ G.asked.push({p,r});
+ let msg=`${who} asked ${obj(o)} for ${plural(r)}. `,again=false;
+ if(give.length){G.hands[o]=G.hands[o].filter(c=>c.r!==r);G.hands[p].push(...give);msg+=`Got ${give.length}! Go again.`;again=true;G.asked=G.asked.filter(x=>!(x.p===p&&x.r===r))}
+ else if(G.pond.length){const c=G.pond.pop();G.hands[p].push(c);
+  if(c.r===r){msg+=solo?`Go fish! You drew the ${K.name(c)}, the one you wanted. Go again!`:'Go fish! They drew the one they asked for and go again.';again=true}
+  else msg+=solo?`Go fish! You drew the ${K.name(c)}.`:'Go fish!'}
+ else msg+='Go fish, but the pond is empty.';
+ const nb=books(p);if(nb.length)msg+=` ${who} made a book of ${plural(nb[0])}!`;
+ if(done()){G.say=msg;busy=false;draw();return}
+ let nt=again&&(G.hands[p].length||G.pond.length)?p:nextWith(p);
+ if(nt<0){G.say=msg;draw();return}
+ giveTurn(nt,msg);
+}
+function cpuTurn(){
+ busy=false;const me=G.turn,h=G.hands[me];
+ const opps=G.P.map((_,i)=>i).filter(i=>i!==me&&G.hands[i].length);
+ if(!h.length||!opps.length){giveTurn(nextWith(me),G.say);return}
+ const counts={};h.forEach(c=>counts[c.r]=(counts[c.r]||0)+1);const ks=Object.keys(counts).map(Number);
+ const lv=LV.get(),mem=lv==='hard'?1:lv==='medium'?.5:0;
+ if(Math.random()<mem){const k=[...G.asked].reverse().find(x=>x.p!==me&&counts[x.r]&&G.hands[x.p].length);if(k){ask(me,k.p,k.r);return}}
+ const r=lv==='easy'?ks[Math.floor(Math.random()*ks.length)]:ks.sort((a,b)=>counts[b]-counts[a]||Math.random()-.5)[0];
+ ask(me,opps[Math.floor(Math.random()*opps.length)],r);
+}
+const LV=window.Level('gofish',$('#level'),()=>restart());
+const SE=window.Seats('gofish',$('#seats'),()=>restart());
+function restart(){busy=false;Cover.hide();G=fresh(SE.get());G.P.forEach((_,i)=>books(i));giveTurn(0,'')}
+$('#newg').onclick=restart;
+restart();window.__state=()=>G;
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cribbage</title>
+<meta name="claude:search" content="Cribbage for two: score fifteens, pairs and runs while pegging to 31, then count your hand and the crib. First to 121 wins. Play the computer or a friend.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:12px 16px;font-weight:700;min-height:24px}
+
+.felt{--cw:min(calc((100vw - 60px)/8),80px);display:flex;flex-direction:column;gap:14px}
+.pegs{display:flex;flex-direction:column;gap:8px;background:linear-gradient(#c89a63,#a87a46);border-radius:14px;padding:10px 14px;box-shadow:inset 0 0 0 3px #0002}
+.track{display:grid;grid-template-columns:110px 1fr 54px;align-items:center;gap:10px;font-weight:800;color:#2a1c12}
+.bar{height:16px;border-radius:9px;background:repeating-linear-gradient(90deg,#3a251633 0 2px,transparent 2px calc(100%/24)),#f3e2c2;position:relative;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:9px}
+.mid{display:flex;gap:18px;justify-content:center;align-items:center;flex-wrap:wrap}
+.mid .lab{display:block;text-align:center;font-weight:800;color:#cdd8d2;font-size:13px;margin-top:4px}
+.count{font:900 34px Fredoka,Nunito,sans-serif;color:#ffe2a8;text-align:center;min-width:90px}
+.count small{display:block;font-size:13px;color:#cdd8d2}
+.run{display:flex;flex-wrap:wrap;justify-content:center;min-height:calc(var(--cw)*1.4)}
+.run .c{--cw:min(calc((100vw - 60px)/12),58px)}
+.run .c+.c{margin-left:calc(var(--cw)*-.35)}
+.run .c.old{filter:brightness(.6)}
+.hand{display:flex;justify-content:center;flex-wrap:wrap;gap:6px}
+.hand .c.ok{cursor:pointer}.hand .c.no{filter:brightness(.7)}
+.hand .c.pick{transform:translateY(-12px);box-shadow:0 0 0 3px #f2bf5e!important}
+.zone h2{margin:0 0 8px;font-size:15px;color:#cdd8d2;text-align:center}
+.acts{display:flex;justify-content:center;gap:10px;margin-top:6px;flex-wrap:wrap}
+.show{background:#fffaf0;color:#2a1c12;border-radius:14px;padding:12px 16px;font-weight:700}
+.show h3{margin:6px 0 4px;font-size:16px}
+.show .row2{display:flex;gap:4px;flex-wrap:wrap;align-items:center;--cw:44px}
+.show ul{margin:4px 0 10px;padding-left:20px;font-weight:600}
+
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Cribbage</h1><div class="tools"><div class="seg" role="group" aria-label="Opponent"><button id="mCpu">vs Computer</button><button id="mPvp">vs Friend</button></div><div class="seg" id="level" role="group" aria-label="Difficulty"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Each hand: put 2 cards in the crib, play cards in turn without going over 31 to score points, then count your hand. First to 121 wins.</p>
+
+<div id="avbar"></div>
+<div class="felt">
+<div class="pegs" id="pegs"></div>
+<div class="zone"><h2 id="oppH">Computer</h2><div class="hand" id="opp"></div></div>
+<div class="mid" id="mid"></div>
+<div class="run" id="run"></div>
+<div class="zone"><h2 id="handH">Your hand</h2><div class="hand" id="hand"></div><div class="acts" id="acts"></div></div>
+<div class="show" id="show" hidden></div>
+</div>
+<div class="say" id="say" style="margin-top:14px"></div>
+<p class="guess">My guesses, please check: this is the two-player game with 6 cards each. The computer deals first, then the deal swaps each hand. The board is shown as two score bars to 121 instead of peg holes. A game ends the moment someone reaches 121.</p>
+</div>
+<script src="cards.js"></script><script src="level.js"></script><script src="cover.js"></script><script src="avatar.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+const K=window.CARDS;let G,busy=false,picks=[];
+const later=(f,t)=>{const g=G;setTimeout(()=>{if(G===g)f()},t)};
+const LV=window.Level('cribbage',$('#level'),()=>restart(G.cpu));
+const key=c=>c.s+c.r,v10=c=>c.r>10?10:c.r,COL=['#d9472b','#2f6ee0'];
+const nm=i=>G.cpu?(i===0?'You':'The computer'):`Player ${i+1}`,you=i=>G.cpu&&i===0;
+const verb=(i,a,b)=>you(i)?a:b;
+function combos(a,k){const o=[];const f=(s,acc)=>{if(acc.length===k){o.push(acc);return}for(let j=s;j<a.length;j++)f(j+1,[...acc,a[j]])};f(0,[]);return o}
+function score(hand,st,crib){const all=st?[...hand,st]:hand.slice(),why=[];let p=0;
+ let f=0;for(let n=2;n<=all.length;n++)for(const c of combos(all,n))if(c.reduce((a,x)=>a+v10(x),0)===15)f++;if(f){p+=2*f;why.push(`${f} fifteen${f>1?'s':''} for ${2*f}`)}
+ let pr=0;for(const c of combos(all,2))if(c[0].r===c[1].r)pr++;if(pr){p+=2*pr;why.push(`${pr} pair${pr>1?'s':''} for ${2*pr}`)}
+ const cnt={};all.forEach(c=>cnt[c.r]=(cnt[c.r]||0)+1);let rp=0;
+ for(let r=1;r<=13;r++){if(!cnt[r]||cnt[r-1])continue;let L=0,m=1;while(cnt[r+L]){m*=cnt[r+L];L++}if(L>=3){rp+=L*m;why.push(`${m>1?m+' runs':'a run'} of ${L} for ${L*m}`)}}p+=rp;
+ if(hand.length===4&&hand.every(c=>c.s===hand[0].s)){const fl=st&&st.s===hand[0].s?5:4;if(!crib||fl===5){p+=fl;why.push(`flush for ${fl}`)}}
+ if(st&&hand.some(c=>c.r===11&&c.s===st.s)){p+=1;why.push('jack of the starter suit for 1')}
+ return{p,why}}
+function pegPts(seq,count){const why=[];let p=0;if(count===15){p+=2;why.push('fifteen for 2')}if(count===31){p+=2;why.push('thirty-one for 2')}
+ let k=1;while(k<seq.length&&seq[seq.length-1-k].r===seq[seq.length-1].r)k++;if(k>=2){const v={2:2,3:6,4:12}[k];p+=v;why.push(`${{2:'a pair',3:'three of a kind',4:'four of a kind'}[k]} for ${v}`)}
+ for(let L=seq.length;L>=3;L--){const t=seq.slice(-L).map(c=>c.r).sort((a,b)=>a-b);if(t.every((x,j)=>!j||x===t[j-1]+1)){p+=L;why.push(`a run of ${L} for ${L}`);break}}return{p,why}}
+const fresh=cpu=>({cpu,sc:[0,0],dealer:1,view:0,over:false});
+function deal(){const d=K.deck();G.H=[d.splice(0,6),d.splice(0,6)].map(h=>h.sort((a,b)=>a.r-b.r));G.deck=d;G.crib=[];G.st=null;G.phase='discard';G.thrown=[null,null];G.played=[[],[]];G.seq=[];G.old=[];G.count=0;G.go=[false,false];G.last=-1;G.showTxt='';G.say='';
+ if(G.cpu){G.thrown[1]=cpuThrow(1);G.view=0;draw();return}nextThrow()}
+function nextThrow(){const i=G.thrown.findIndex(t=>!t);if(i<0)return cut();picks=[];
+ G.view=-1;draw();Cover.show(`Pass to ${nm(i)}`,`${nm(i)}, choose 2 cards for ${G.dealer===i?'your':'the other player\'s'} crib.`,`I'm ${nm(i)}`,()=>{G.view=i;draw()})}
+function cpuThrow(i){const h=G.H[i],lvl=LV.get();if(lvl==='easy')return K.shuffle(h.slice()).slice(0,2);
+ const rest=G.deck.concat(G.H[1-i]);let best=-1e9,bt=null;
+ for(const keep of combos(h,4)){const tw=h.filter(c=>!keep.includes(c));let v;
+  if(lvl==='medium')v=score(keep,null,false).p;
+  else{let s=0;const sample=rest.filter((_,j)=>j%2===0);for(const st of sample)s+=score(keep,st,false).p;v=s/sample.length;const cr=score(tw,null,false).p+(tw.some(c=>c.r===5)?1.5:0);v+=G.dealer===i?cr:-cr}
+  if(v>best){best=v;bt=tw}}return bt}
+function cut(){G.H=G.H.map((h,i)=>h.filter(c=>!G.thrown[i].some(x=>key(x)===key(c))));G.crib=G.thrown.flat();G.st=G.deck[Math.floor(Math.random()*G.deck.length)];G.phase='peg';
+ G.say=`The starter card is the ${K.name(G.st)}.`;if(G.st.r===11){G.say+=` ${nm(G.dealer)} ${verb(G.dealer,'get','gets')} 2 for his heels.`;if(add(G.dealer,2))return}
+ G.turn=1-G.dealer;G.left=[G.H[0].slice(),G.H[1].slice()];draw();later(pegTurn,1500)}
+function add(i,n){G.sc[i]=Math.min(121,G.sc[i]+n);if(G.sc[i]>=121){G.over=true;G.win=[i];G.phase='end';G.say+=' '+(you(i)?'You win! You reached 121 first!':G.cpu?'The computer reaches 121 and wins. Better luck next time.':`${nm(i)} wins! ${nm(i)} reached 121 first!`);G.view=G.cpu?0:-1;draw();return true}return false}
+const legal=i=>G.left[i].filter(c=>G.count+v10(c)<=31);
+function pegTurn(){if(G.phase!=='peg'||G.over||busy)return;
+ if(!G.left[0].length&&!G.left[1].length){if(G.count&&G.count!==31){G.say=`${nm(G.last)} ${verb(G.last,'get','gets')} 1 for the last card.`;if(add(G.last,1))return}return later(startShow,1400)}
+ const i=G.turn;
+ if(!legal(i).length){
+  if(!legal(1-i).length){if(G.count!==31&&G.last>=0){G.say=`Nobody can play. ${nm(G.last)} ${verb(G.last,'get','gets')} 1 for the go.`;if(add(G.last,1))return}else G.say='';resetCount(1-G.last);draw();return later(pegTurn,1400)}
+  G.say=`${nm(i)} can't play without going over 31, so ${verb(i,'say','says')} "Go".`;G.turn=1-i;draw();return later(pegTurn,1300)}
+ if(G.cpu&&i===1){busy=true;draw();later(()=>{busy=false;if(G.phase==='peg'&&G.turn===1&&legal(1).length)pegPlay(1,cpuPeg(1));else pegTurn()},1000);return}
+ if(!G.cpu&&G.view!==i){G.view=-1;draw();Cover.show(`Pass to ${nm(i)}`,G.say,`I'm ${nm(i)}`,()=>{G.view=i;draw()});return}
+ G.view=i;draw()}
+function resetCount(next){G.old.push(...G.seq);G.seq=[];G.count=0;G.turn=G.left[next].length?next:1-next}
+function cpuPeg(i){const L=legal(i),lvl=LV.get();if(lvl==='easy')return L[Math.floor(Math.random()*L.length)];
+ let best=-1e9,bc=L[0];for(const c of L){const cnt=G.count+v10(c);let v=pegPts([...G.seq,c],cnt).p*10;
+  if(cnt===5||cnt===21)v-=6;if(lvl==='hard'){if(G.seq.length&&cnt<31&&G.left[i].length>1&&Math.abs(G.seq[G.seq.length-1].r-c.r)===1)v-=3;if(cnt<15&&cnt>4&&15-cnt<=10)v-=2;v-=v10(c)*.1}else v-=v10(c)*.05;
+  if(v>best){best=v;bc=c}}return bc}
+function pegPlay(i,c){G.left[i]=G.left[i].filter(x=>key(x)!==key(c));G.played[i].push(c);G.seq.push(c);G.count+=v10(c);G.last=i;
+ const r=pegPts(G.seq,G.count);G.say=`${nm(i)} ${verb(i,'play','plays')} the ${K.name(c)} for a count of ${G.count}.`+(r.p?` ${r.why.join(', ')}: ${r.p} to ${you(i)?'you':nm(i).replace('The','the')}.`:'');
+ if(r.p&&add(i,r.p))return;
+ if(G.count===31){resetCount(1-i)}else G.turn=1-i;draw();later(pegTurn,G.cpu&&G.turn===1?700:300)}
+function startShow(){G.phase='show';const non=1-G.dealer,d=G.dealer;G.view=G.cpu?0:-1;const parts=[];
+ const doIt=(who,h,crib)=>{const r=score(h,G.st,crib);parts.push({who,h,crib,r});return add(who,r.p)};
+ G.say='Time to count the hands.';
+ if(!doIt(non,G.H[non],false)&&!doIt(d,G.H[d],false))doIt(d,G.crib,true);
+ G.showTxt=parts.map(x=>`<h3>${x.crib?`${nm(x.who)==='You'?'Your':nm(x.who)+"'s"} crib`:`${nm(x.who)==='You'?'Your':nm(x.who)+"'s"} hand`}: ${x.r.p} points</h3><div class="row2">${x.h.map(c=>K.html(c,{})).join('')} + ${K.html(G.st,{})}</div><ul>${x.r.why.map(w=>`<li>${w}</li>`).join('')||'<li>nothing this time</li>'}</ul>`).join('');
+ if(!G.over){G.dealer=1-G.dealer}draw()}
+function AV(){Av.sync($('#avbar'),[{name:G.cpu?'You':'Player 1'},{name:G.cpu?'Computer':'Player 2',cpu:G.cpu}],G.phase==='peg'?G.turn:-1,G.over?G.win:null)}
+function draw(){AV();const v=G.view,o=v<0?-1:1-v;
+ $('#pegs').innerHTML=[0,1].map(i=>`<div class="track"><span>${nm(i)}${G.dealer===i&&G.phase!=='show'?' (deals)':''}</span><div class="bar"><i style="width:${G.sc[i]/121*100}%;background:${COL[i]}"></i></div><span>${G.sc[i]}</span></div>`).join('');
+ const showing=G.phase==='show'||G.phase==='end';
+ $('#oppH').textContent=v<0?'Hands hidden':nm(o)===undefined?'':(G.cpu?'Computer':nm(o))+(G.phase==='peg'?` · ${G.left[o].length} cards left`:'');
+ $('#opp').innerHTML=v<0?'':(showing&&G.phase==='show'?'':(G.phase==='discard'?G.H[o].slice(0,G.thrown[o]?4:6):G.phase==='peg'?G.left[o]:[]).map(()=>K.html(null,{back:1})).join(''));
+ $('#mid').innerHTML=`<div>${G.st?K.html(G.st,{}):K.html(null,{back:1})}<span class="lab">Starter</span></div><div>${K.html(null,{back:1,cls:''})}<span class="lab">Crib (${nm(G.dealer)==='You'?'yours':nm(G.dealer)==='The computer'?"computer's":nm(G.dealer)+"'s"})</span></div>${G.phase==='peg'?`<div class="count">${G.count}<small>count</small></div>`:''}`;
+ $('#run').innerHTML=G.phase==='peg'?[...G.old.map(c=>K.html(c,{cls:'old'})),...G.seq.map(c=>K.html(c,{}))].join(''):'';
+ const myPeg=G.phase==='peg'&&v>=0&&G.turn===v&&!busy&&!Cover.on()&&!(G.cpu&&v===1),thr=G.phase==='discard'&&v>=0&&!G.thrown[v];
+ const L=myPeg?legal(v).map(key):[];const hand=v<0?[]:G.phase==='peg'?G.left[v]:G.phase==='discard'?G.H[v]:[];
+ $('#handH').textContent=v<0?'':(G.cpu?'Your hand':`${nm(v)}'s hand`);
+ $('#hand').innerHTML=hand.map(c=>{const k=key(c),ok=myPeg?L.includes(k):thr;return K.html(c,{btn:1,cls:(ok?'ok':myPeg?'no':'')+(thr&&picks.includes(k)?' pick':''),attrs:`data-k="${k}" ${ok?'':'disabled'}`})}).join('');
+ $$('#hand [data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;if(thr){picks=picks.includes(k)?picks.filter(x=>x!==k):picks.length<2?[...picks,k]:picks;return draw()}
+  if(myPeg)pegPlay(v,G.left[v].find(c=>key(c)===k))});
+ $('#acts').innerHTML=thr?`<button class="btn" id="thB" ${picks.length===2?'':'disabled'}>Put these 2 in the crib</button>`:G.phase==='show'&&!G.over?'<button class="btn" id="nxB">Next hand</button>':'';
+ if($('#thB'))$('#thB').onclick=()=>{G.thrown[v]=picks.map(k=>G.H[v].find(c=>key(c)===k));picks=[];if(G.cpu)cut();else nextThrow()};
+ if($('#nxB'))$('#nxB').onclick=deal;
+ $('#show').hidden=!G.showTxt;$('#show').innerHTML=G.showTxt;
+ let s=G.say;if(thr)s=`${G.cpu?'Choose':nm(v)+', choose'} 2 cards to put in ${G.dealer===v?(G.cpu?'your':'your'):(G.cpu?"the computer's":"the other player's")} crib. ${picks.length}/2 chosen.`;
+ else if(myPeg)s=(s?s+' ':'')+`${G.cpu?'Your':nm(v)+', your'} turn. Tap a card to play it. The count can't go over 31.`;
+ else if(G.phase==='peg'&&G.cpu&&G.turn===1)s=(s?s+' ':'')+'The computer is thinking...';
+ $('#say').textContent=s;$('#mCpu').setAttribute('aria-pressed',G.cpu);$('#mPvp').setAttribute('aria-pressed',!G.cpu)}
+function restart(cpu){busy=false;picks=[];Cover.hide();G=fresh(cpu);deal()}
+$('#newg').onclick=()=>restart(G.cpu);
+$('#mCpu').onclick=()=>{if(!G.cpu)restart(true)};$('#mPvp').onclick=()=>{if(G.cpu)restart(false)};
+restart(true);window.__state=()=>G;window.__cb={score,pegPts};
+
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

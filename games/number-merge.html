@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Number Merge</title>
+<meta name="claude:search" content="Number Merge: slide the tiles so matching numbers join and double. Reach the goal number to win. Three levels.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:12px 16px;font-weight:700;min-height:24px}
+
+.mb{width:min(100%,480px);aspect-ratio:1;margin:0 auto;background:#7a5a3a;border-radius:16px;padding:10px;box-sizing:border-box;display:grid;gap:10px;touch-action:none;box-shadow:0 8px 0 #0004}
+.mt{border-radius:10px;background:#ffffff26;display:grid;place-items:center;font:800 clamp(18px,5vw,40px) Fredoka,Nunito,sans-serif;color:#3a2516}
+.mt.v{box-shadow:0 3px 0 #0003}
+html:not([data-motion=off]) .mt.new{animation:pop .2s ease-out}
+html:not([data-motion=off]) .mt.mer{animation:pop .2s ease-out}
+@keyframes pop{from{transform:scale(.6)}to{transform:none}}
+.top2{display:flex;gap:14px;justify-content:center;align-items:center;flex-wrap:wrap;margin:0 0 12px;font-weight:700;color:#efe3d0;font-size:18px}.top2 b{color:#ffe2a8}
+.arrows{display:grid;grid-template-columns:repeat(3,64px);gap:6px;justify-content:center;margin:14px auto 0}
+.arrows button{height:56px;font-size:26px}
+
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Number Merge</h1><div class="tools"><div class="seg" id="level" role="group" aria-label="Difficulty"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Slide all the tiles at once. Two tiles with the same number join into one worth double. Reach the goal to win.</p>
+
+<div id="avbar"></div>
+<div class="top2"><span>Score <b id="sc">0</b></span><span>Best <b id="best">0</b></span><span>Goal <b id="goal">512</b></span></div>
+<div class="mb" id="board"></div>
+<div class="arrows"><span></span><button class="btn alt" data-d="up" aria-label="Slide up">↑</button><span></span><button class="btn alt" data-d="left" aria-label="Slide left">←</button><button class="btn alt" data-d="down" aria-label="Slide down">↓</button><button class="btn alt" data-d="right" aria-label="Slide right">→</button></div>
+<div class="say" id="say" style="margin-top:14px"></div>
+<p class="guess">My guesses, please check: Easy is a 5 by 5 board with a goal of 512, Medium 4 by 4 to 1024, and Hard 4 by 4 to 2048 with more 4s appearing. After you win you can keep going for a higher score.</p>
+</div>
+<script src="level.js"></script><script src="cover.js"></script><script src="avatar.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+const CFG={easy:[5,512,.1],medium:[4,1024,.1],hard:[4,2048,.25]};
+const TC={2:'#fff3dc',4:'#ffe6b8',8:'#ffc98a',16:'#ffad6b',32:'#ff8f5e',64:'#ef6a46',128:'#f6d36b',256:'#f2c64b',512:'#e9b42e',1024:'#9fd08a',2048:'#6fbf73',4096:'#5aa0d8',8192:'#8a6fd1'};
+let G;const LV=window.Level('merge',$('#level'),()=>restart());
+const bestKey=()=>'mg-merge-best-'+LV.get(),getBest=()=>{try{return +localStorage.getItem(bestKey())||0}catch(e){return 0}};
+function restart(){const [n,goal,p4]=CFG[LV.get()];G={n,goal,p4,b:Array(n*n).fill(0),score:0,won:false,keep:false,over:false,newI:-1,mer:[],say:'Swipe, use the arrow keys, or tap the arrows to slide every tile. Matching numbers join together.'};add();add();draw()}
+function add(){const e=G.b.map((v,i)=>v?-1:i).filter(i=>i>=0);if(!e.length)return;const i=e[Math.floor(Math.random()*e.length)];G.b[i]=Math.random()<G.p4?4:2;G.newI=i}
+function lines(d){const n=G.n,L=[];for(let a=0;a<n;a++){const l=[];for(let k=0;k<n;k++){l.push(d==='left'?a*n+k:d==='right'?a*n+(n-1-k):d==='up'?k*n+a:(n-1-k)*n+a)}L.push(l)}return L}
+function slide(d,test){let moved=false,gain=0;const mer=[];const b=G.b.slice();
+ for(const l of lines(d)){const v=l.map(i=>b[i]).filter(Boolean),out=[];for(let k=0;k<v.length;k++){if(v[k]===v[k+1]){out.push(v[k]*2);gain+=v[k]*2;mer.push(l[out.length-1]);k++}else out.push(v[k])}
+  l.forEach((i,k)=>{const nv=out[k]||0;if(b[i]!==nv)moved=true;b[i]=nv})}
+ if(test)return moved;if(!moved)return false;G.b=b;G.score+=gain;G.mer=mer;return true}
+function move(d){if(G.over||(G.won&&!G.keep))return;if(!slide(d))return;add();
+ if(G.score>getBest())try{localStorage.setItem(bestKey(),G.score)}catch(e){}
+ if(!G.won&&G.b.some(v=>v>=G.goal)){G.won=true;G.say=`You win! You made ${G.goal}! Keep going for a bigger score, or start a new game.`}
+ else if(!['left','right','up','down'].some(x=>slide(x,true))){G.over=true;G.say=G.won?`No more moves. You win with a score of ${G.score}!`:`No more moves. Final score ${G.score}. Better luck next time!`}
+ else if(!G.won||G.keep)G.say='';draw()}
+function AV(){Av.sync($('#avbar'),[{name:'You'}],-1,G.over?(G.won?[0]:[-1]):(G.won&&!G.keep?[0]:null))}
+function draw(){AV();const n=G.n;$('#board').style.gridTemplateColumns=`repeat(${n},1fr)`;
+ $('#board').innerHTML=G.b.map((v,i)=>`<div class="mt${v?' v':''}${i===G.newI?' new':''}${G.mer.includes(i)?' mer':''}" style="${v?`background:${TC[v]||'#3a2516'};color:${v>4096?'#fff':'#3a2516'};font-size:${v>=1024?'clamp(14px,3.6vw,30px)':''}`:''}">${v||''}</div>`).join('');
+ G.newI=-1;G.mer=[];$('#sc').textContent=G.score;$('#best').textContent=getBest();$('#goal').textContent=G.goal;
+ $('#say').innerHTML='';$('#say').append(G.say||'Matching numbers join when they bump together.');if(G.won&&!G.keep&&!G.over){const b=document.createElement('button');b.className='btn';b.style.marginLeft='10px';b.textContent='Keep going';b.onclick=()=>{G.keep=true;G.say='';draw()};$('#say').append(b)}}
+document.addEventListener('keydown',e=>{const d={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down'}[e.key];if(d){e.preventDefault();move(d)}});
+let sx=null,sy=null;const bd=$('#board');bd.addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY});
+bd.addEventListener('pointerup',e=>{if(sx==null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;move(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'))});
+$$('.arrows [data-d]').forEach(b=>b.onclick=()=>move(b.dataset.d));
+$('#newg').onclick=restart;
+restart();window.__state=()=>G;window.__mg={move};
+
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess</title>
+<meta name="claude:search" content="Play chess in the browser against the computer or a friend on the same device. Tap a piece to see its moves, with check, checkmate, castling, en passant and promotion.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.lay{display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:20px;align-items:start}
+.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));border-radius:12px;overflow:hidden;box-shadow:0 0 0 8px #5d4430,0 10px 0 8px #3a291c;aspect-ratio:1;margin:8px}
+.sq{border:0;padding:0;aspect-ratio:1;position:relative;display:grid;place-items:center;font-size:clamp(28px,8.5vw,56px);line-height:1;cursor:pointer;background:#f0dfb8}
+.sq.d{background:#b5835a}
+.sq.last{background:#f7e36b;box-shadow:inset 0 0 0 4px #e0a800}.sq.d.last{background:#dcbc3e;box-shadow:inset 0 0 0 4px #b88a00}
+.sq.sel{background:#ffd23f}
+.sq.chk{background:radial-gradient(circle,#ff5a4f 30%,transparent 72%),#f0dfb8}
+.sq.d.chk{background:radial-gradient(circle,#ff5a4f 30%,transparent 72%),#b5835a}
+.sq.mv::after{content:"";position:absolute;width:28%;height:28%;border-radius:50%;background:#1d1a1640}
+.sq.cap::after{content:"";position:absolute;inset:6%;border-radius:50%;box-shadow:inset 0 0 0 5px #1d1a1640}
+.pc{pointer-events:none}
+.pc.w{color:#fffaf0;text-shadow:0 0 1px #1d1a16,0 0 1px #1d1a16,0 0 1px #1d1a16,1px 1px 0 #1d1a16,-1px -1px 0 #1d1a16,1px -1px 0 #1d1a16,-1px 1px 0 #1d1a16,0 3px 2px #0005}
+.pc.b{color:#1d1a16;text-shadow:0 2px 2px #0004}
+.lbl{position:absolute;font-size:11px;font-weight:600;color:#1d1a1690;left:3px;top:1px}
+.lbl.f{left:auto;right:3px;top:auto;bottom:1px}
+.caps{font-size:26px;min-height:34px;letter-spacing:-2px}
+.side{display:flex;flex-direction:column;gap:12px}
+@media(max-width:820px){.lay{grid-template-columns:minmax(0,1fr)}}
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Chess</h1><div class="tools"><div class="seg" role="group" aria-label="Opponent"><button id="mCpu" aria-pressed="true">Vs computer</button><button id="mPvp" aria-pressed="false">Vs a friend</button></div><div class="seg" id="level" role="group" aria-label="Difficulty"></div></div></div>
+<p class="sub">Tap a piece to see where it can go, then tap a square. You play white against the computer, or take turns with a friend.</p>
+<div id="avbar"></div>
+<div class="lay">
+<div><div class="board" id="board"></div></div>
+<div class="side">
+<div class="status" id="status"></div>
+<div class="panel"><h2>Captured by white</h2><div class="caps" id="capW"></div><h2>Captured by black</h2><div class="caps" id="capB"></div></div>
+<div class="row"><button class="btn alt" id="undo" hidden>Undo</button><button class="btn" id="newg">New game</button></div>
+<div class="panel"><h2>Moves</h2><ol class="log" id="log"></ol></div>
+<p class="guess">My guesses, please check: pawns always promote to a queen. Easy makes real mistakes, Medium looks one move ahead, and Hard looks a few moves ahead. Draws by repetition or the 50-move rule aren't counted yet.</p>
+</div>
+</div>
+</div>
+<script src="level.js"></script>
+<script src="avatar.js"></script>
+<script>
+{
+const later=(f,t)=>{const g=G;setTimeout(()=>{if(G===g)f()},t)};
+const $=s=>document.querySelector(s);
+const GL={K:'♚',Q:'♛',R:'♜',B:'♝',N:'♞',P:'♟'};
+const VAL={P:100,N:300,B:320,R:500,Q:900,K:0};
+const D8={N:[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]],B:[[1,1],[1,-1],[-1,1],[-1,-1]],R:[[1,0],[-1,0],[0,1],[0,-1]]};
+D8.Q=D8.K=[...D8.B,...D8.R];
+const col=p=>p?(p===p.toUpperCase()?'w':'b'):null;
+const opp=s=>s==='w'?'b':'w';
+const init=()=>({b:[...'rnbqkbnrpppppppp',...Array(32).fill(''),...'PPPPPPPPRNBQKBNR'].map(x=>x||null),turn:'w',cr:'KQkq',ep:-1});
+function attacked(P,sq,by){
+ const r=sq>>3,c=sq&7,B=P.b,at=(rr,cc)=>rr>=0&&rr<8&&cc>=0&&cc<8?B[rr*8+cc]:undefined;
+ const pr=by==='w'?r+1:r-1,pw=by==='w'?'P':'p';
+ if(at(pr,c-1)===pw||at(pr,c+1)===pw)return true;
+ const up=x=>by==='w'?x:x.toLowerCase();
+ for(const[dr,dc]of D8.N)if(at(r+dr,c+dc)===up('N'))return true;
+ for(const[dr,dc]of D8.K)if(at(r+dr,c+dc)===up('K'))return true;
+ for(const[dr,dc]of D8.Q){const diag=dr&&dc;let rr=r+dr,cc=c+dc;
+  while(rr>=0&&rr<8&&cc>=0&&cc<8){const q=B[rr*8+cc];if(q){if(col(q)===by){const t=q.toUpperCase();if(t==='Q'||(diag?t==='B':t==='R'))return true}break}rr+=dr;cc+=dc}}
+ return false;
+}
+function pseudo(P,side){
+ const m=[],B=P.b;
+ for(let i=0;i<64;i++){const p=B[i];if(!p||col(p)!==side)continue;const r=i>>3,c=i&7,t=p.toUpperCase();
+  if(t==='P'){const d=side==='w'?-1:1,st=side==='w'?6:1,last=side==='w'?0:7,f=r+d;
+   if(f>=0&&f<8&&!B[f*8+c]){m.push({f:i,t:f*8+c,pr:f===last});if(r===st&&!B[(r+2*d)*8+c])m.push({f:i,t:(r+2*d)*8+c,dbl:1})}
+   for(const dc of[-1,1]){const cc=c+dc;if(cc<0||cc>7||f<0||f>7)continue;const q=f*8+cc;
+    if(B[q]&&col(B[q])!==side)m.push({f:i,t:q,pr:f===last});else if(q===P.ep)m.push({f:i,t:q,ep:1})}}
+  else if(t==='N'||t==='K'){
+   for(const[dr,dc]of D8[t]){const rr=r+dr,cc=c+dc;if(rr<0||rr>7||cc<0||cc>7)continue;const q=B[rr*8+cc];if(!q||col(q)!==side)m.push({f:i,t:rr*8+cc})}
+   if(t==='K'){const h=side==='w'?60:4,o=opp(side),R=side==='w'?'R':'r',k=side==='w'?'K':'k',q=side==='w'?'Q':'q';
+    if(i===h&&!attacked(P,h,o)){
+     if(P.cr.includes(k)&&!B[h+1]&&!B[h+2]&&B[h+3]===R&&!attacked(P,h+1,o)&&!attacked(P,h+2,o))m.push({f:i,t:h+2,cs:1});
+     if(P.cr.includes(q)&&!B[h-1]&&!B[h-2]&&!B[h-3]&&B[h-4]===R&&!attacked(P,h-1,o)&&!attacked(P,h-2,o))m.push({f:i,t:h-2,cs:1})}}}
+  else for(const[dr,dc]of D8[t]){let rr=r+dr,cc=c+dc;while(rr>=0&&rr<8&&cc>=0&&cc<8){const q=B[rr*8+cc];if(!q)m.push({f:i,t:rr*8+cc});else{if(col(q)!==side)m.push({f:i,t:rr*8+cc});break}rr+=dr;cc+=dc}}
+ }
+ return m;
+}
+function make(P,m){
+ const b=P.b.slice(),p=b[m.f],side=col(p);let cap=b[m.t];
+ b[m.t]=m.pr?(side==='w'?'Q':'q'):p;b[m.f]=null;
+ if(m.ep){const cq=(m.f&~7)|(m.t&7);cap=b[cq];b[cq]=null}
+ if(m.cs){if(m.t>m.f){b[m.t-1]=b[m.t+1];b[m.t+1]=null}else{b[m.t+1]=b[m.t-2];b[m.t-2]=null}}
+ let cr=P.cr;
+ if(p==='K')cr=cr.replace(/[KQ]/g,'');if(p==='k')cr=cr.replace(/[kq]/g,'');
+ [[63,'K'],[56,'Q'],[7,'k'],[0,'q']].forEach(([s,f])=>{if(m.f===s||m.t===s)cr=cr.replace(f,'')});
+ return {b,turn:opp(side),cr,ep:m.dbl?(m.f+m.t)/2:-1,cap};
+}
+const kingSq=(P,s)=>P.b.indexOf(s==='w'?'K':'k');
+const inCheck=(P,s)=>attacked(P,kingSq(P,s),opp(s));
+const legal=P=>pseudo(P,P.turn).filter(m=>!inCheck(make(P,m),P.turn));
+/* evaluation: material plus centre and pawn advance */
+function evalP(P){
+ let s=0;for(let i=0;i<64;i++){const p=P.b[i];if(!p)continue;const t=p.toUpperCase(),w=col(p)==='w',r=i>>3,c=i&7;
+  let v=VAL[t];const cen=3.5-Math.max(Math.abs(3.5-r),Math.abs(3.5-c));
+  if(t==='N'||t==='B')v+=cen*8;if(t==='P')v+=(w?6-r:r-1)*8+(c>1&&c<6?cen*4:0);if(t==='Q')v+=cen*2;
+  s+=w?v:-v}
+ return s;
+}
+function search(P,d,a,b){
+ const ms=legal(P);
+ if(!ms.length)return inCheck(P,P.turn)?-100000-d:0;
+ if(!d)return P.turn==='w'?evalP(P):-evalP(P);
+ ms.sort((x,y)=>(P.b[y.t]?VAL[P.b[y.t].toUpperCase()]:0)-(P.b[x.t]?VAL[P.b[x.t].toUpperCase()]:0));
+ for(const m of ms){const v=-search(make(P,m),d-1,-b,-a);if(v>=b)return v;if(v>a)a=v}
+ return a;
+}
+function bestMove(P,lvl){
+ const ms=legal(P).sort(()=>Math.random()-.5);let best=null,bv=-Infinity;
+ if(lvl==='easy'){if(Math.random()<.3)return ms[0];for(const m of ms){const v=-search(make(P,m),0,-Infinity,Infinity)+Math.random()*260;if(v>bv){bv=v;best=m}}return best}
+ const d=lvl==='medium'?1:2;
+ for(const m of ms){const v=-search(make(P,m),d,-Infinity,-bv);if(v>bv){bv=v;best=m}}
+ return best;
+}
+const sqName=i=>'abcdefgh'[i&7]+(8-(i>>3));
+let G,sel=-1,busy=false;
+const fresh=cpu=>({cpu,P:init(),hist:[],log:[],caps:{w:[],b:[]},last:null});
+function status(){
+ const ms=legal(G.P),chk=inCheck(G.P,G.P.turn),who=G.P.turn==='w'?'White':'Black';
+ if(!ms.length)return chk?`Checkmate! ${G.P.turn==='w'?'Black':'White'} wins.`:'Stalemate. It\'s a draw.';
+ const bare=G.P.b.filter(Boolean).length===2;if(bare)return 'Only kings left. It\'s a draw.';
+ if(G.cpu&&G.P.turn==='b')return busy?'The computer is thinking...':'Computer to move.';
+ return `${G.cpu&&G.lastCpu?G.lastCpu+' ':''}${G.cpu?'Your':who+"'s"} move${chk?'. Check!':'.'}`;
+}
+const over=()=>!legal(G.P).length||G.P.b.filter(Boolean).length===2;
+function AV(){const o=over(),P=G.P;Av.sync($('#avbar'),[{name:G.cpu?'You':'White'},{name:G.cpu?'Computer':'Black',cpu:G.cpu}],P.turn==='w'?0:1,o?(!legal(P).length&&inCheck(P,P.turn)?[P.turn==='w'?1:0]:[]):null)}
+function draw(){AV();
+ const ms=sel>=0?legal(G.P).filter(m=>m.f===sel):[],chk=inCheck(G.P,G.P.turn)?kingSq(G.P,G.P.turn):-1;
+ $('#board').innerHTML=G.P.b.map((p,i)=>{const r=i>>3,c=i&7,m=ms.find(x=>x.t===i);
+  let cl='sq'+((r+c)%2?' d':'');if(G.last&&(G.last.f===i||G.last.t===i))cl+=' last';if(i===sel)cl+=' sel';if(i===chk)cl+=' chk';if(m)cl+=p||m.ep?' cap':' mv';
+  return `<button class="${cl}" data-i="${i}" aria-label="${sqName(i)}${p?' '+(col(p)==='w'?'white ':'black ')+{K:'king',Q:'queen',R:'rook',B:'bishop',N:'knight',P:'pawn'}[p.toUpperCase()]:''}">${c===0?`<span class="lbl">${8-r}</span>`:''}${r===7?`<span class="lbl f">${'abcdefgh'[c]}</span>`:''}${p?`<span class="pc ${col(p)}">${GL[p.toUpperCase()]}︎</span>`:''}</button>`}).join('');
+ document.querySelectorAll('.sq').forEach(b=>b.onclick=()=>tap(+b.dataset.i));
+ $('#status').textContent=status();
+ $('#capW').innerHTML=G.caps.w.map(p=>`<span class="pc b">${GL[p.toUpperCase()]}︎</span>`).join('');
+ $('#capB').innerHTML=G.caps.b.map(p=>`<span class="pc w">${GL[p.toUpperCase()]}︎</span>`).join('');
+ $('#log').innerHTML=G.log.map((x,i)=>i%2?'':`<li>${i/2+1}. ${x}${G.log[i+1]?'  '+G.log[i+1]:''}</li>`).join('');
+ $('#undo').disabled=!G.hist.length||busy;
+ $('#mCpu').setAttribute('aria-pressed',G.cpu);$('#mPvp').setAttribute('aria-pressed',!G.cpu);
+}
+function play(m){
+ const p=G.P.b[m.f];G.hist.push(JSON.stringify({P:G.P,log:G.log,caps:G.caps,last:G.last}));
+ const N=make(G.P,m);
+ if(N.cap)G.caps[col(p)].push(N.cap);
+ const t=p.toUpperCase();
+ let txt=m.cs?(m.t>m.f?'O-O':'O-O-O'):(t==='P'?'':t)+(N.cap?(t==='P'?'abcdefgh'[m.f&7]:'')+'x':'')+sqName(m.t)+(m.pr?'=Q':'');
+ const P2={b:N.b,turn:N.turn,cr:N.cr,ep:N.ep};
+ if(inCheck(P2,P2.turn))txt+=legal(P2).length?'+':'#';
+ const PN={K:'king',Q:'queen',R:'rook',B:'bishop',N:'knight',P:'pawn'};
+ G.lastCpu=G.cpu&&col(p)==='b'?`The computer moved its ${PN[t]} from ${sqName(m.f)} to ${sqName(m.t)}${N.cap?`, taking your ${PN[N.cap.toUpperCase()]}`:''}.`:null;
+ G.log=[...G.log,txt];G.P=P2;G.last={f:m.f,t:m.t};sel=-1;draw();
+ if(G.cpu&&G.P.turn==='b'&&!over()){busy=true;draw();const t0=Date.now();later(()=>{const b=bestMove(G.P,LV.get());later(()=>{busy=false;if(b)play(b);else draw()},Math.max(0,1300-(Date.now()-t0)))},80)}
+}
+function tap(i){
+ if(busy||over()||(G.cpu&&G.P.turn==='b'))return;
+ const p=G.P.b[i];
+ if(sel>=0){const m=legal(G.P).find(x=>x.f===sel&&x.t===i);if(m){play(m);return}}
+ sel=p&&col(p)===G.P.turn&&sel!==i?i:-1;draw();
+}
+$('#undo').onclick=()=>{if(busy)return;let n=G.cpu&&G.P.turn==='w'&&G.hist.length>=2?2:1;while(n--&&G.hist.length){const h=JSON.parse(G.hist.pop());Object.assign(G,h)}sel=-1;draw()};
+const restart=cpu=>{busy=false;sel=-1;G=fresh(cpu);draw()};
+const LV=window.Level('chess',$('#level'),()=>restart(G.cpu));
+$('#newg').onclick=()=>restart(G.cpu);
+$('#mCpu').onclick=()=>{if(!G.cpu)restart(true)};$('#mPvp').onclick=()=>{if(G.cpu)restart(false)};
+const start=d=>{G=d&&d.P?d:fresh(true);draw()};
+start(null);window.__state=()=>G;
+window.__chess={legal,make,init,inCheck,bestMove,search,evalP};
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

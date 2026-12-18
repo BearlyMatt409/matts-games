@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dino's Balloons</title>
+<meta name="claude:search" content="Dino's Balloons: guess the hidden word one letter at a time. Every wrong letter pops one of Dino's balloons. Play alone or have a friend pick the word.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:12px 16px;font-weight:700;min-height:24px}
+
+.stage{position:relative;width:min(100%,420px);margin:0 auto;aspect-ratio:4/3.4;background:linear-gradient(#bfe3f2,#e9f6fb 70%,#8fc58f 70%,#6fa873);border-radius:18px;overflow:hidden;box-shadow:0 8px 0 #0003}
+.stage svg{position:absolute;inset:0;width:100%;height:100%}
+.stage img{position:absolute;left:50%;bottom:4%;width:26%;transform:translateX(-50%)}
+html:not([data-motion=off]) .bl{transition:opacity .3s,transform .3s;transform-origin:center}
+.bl.pop{opacity:0;transform:scale(1.4)}
+.word{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:16px 0}
+.word span{width:clamp(26px,7vw,44px);border-bottom:4px solid #efe3d0;text-align:center;font:800 clamp(22px,5.5vw,34px) Fredoka,Nunito,sans-serif;color:#fff6e3;text-transform:uppercase;min-height:1.3em}
+.word span.miss{color:#ffb39a}
+.ab{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:620px;margin:0 auto}
+.ab button{width:44px;height:48px;border:0;border-radius:8px;font:800 19px Nunito,sans-serif;background:#f3e6cc;color:#3a2516;cursor:pointer;box-shadow:0 2px 0 #0003;text-transform:uppercase}
+.ab button.hit{background:#4f9a5c;color:#fff}.ab button.no{background:#8b7b6b;color:#fff}
+.ab button:disabled{cursor:default}
+.setw{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;margin:10px 0}
+.setw input{font:800 22px Fredoka,Nunito,sans-serif;text-transform:uppercase;padding:8px 12px;border-radius:10px;border:2px solid #7a5a3a;width:240px;text-align:center}
+.left{text-align:center;font-weight:800;color:#efe3d0;margin-top:8px}
+
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Dino's Balloons</h1><div class="tools"><div class="seg" id="mode" role="group" aria-label="Who picks the word"><button data-m="solo">Computer picks</button><button data-m="friend">Friend picks</button></div><div class="seg" id="level" role="group" aria-label="Difficulty"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Guess the hidden word one letter at a time. Right letters fill in the word. Wrong letters pop one of Dino's balloons. Finish the word before they all pop!</p>
+
+<div id="avbar"></div>
+<div id="setup"></div>
+<div class="stage" id="stage"></div>
+<div class="left" id="left"></div>
+<div class="word" id="word"></div>
+<div class="ab" id="ab"></div>
+<div class="say" id="say" style="margin-top:14px"></div>
+<p class="guess">My guesses, please check: Easy uses short words (4 or 5 letters) and gives Dino 8 balloons, Medium 6 or 7 letters with 7 balloons, and Hard 8 to 10 letters with 6 balloons. With Friend picks, Player 1 types any word for Player 2.</p>
+</div>
+<script src="level.js"></script><script src="cover.js"></script><script src="avatar.js"></script><script src="words.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+const W=window.WORDS,LIST={easy:'he',medium:'hm',hard:'hh'},LIVES={easy:8,medium:7,hard:6},BC=['#e2383f','#f2b632','#2f6ee0','#4f9a5c','#8a4fc2','#ff8a5c','#21a5b3','#e05c9a'];
+let G,mode='solo';try{mode=localStorage.getItem('mg-balloon-mode')||'solo'}catch(e){}
+const LV=window.Level('balloons',$('#level'),()=>restart());
+function restart(){Cover.hide();const lv=LV.get();G={lives:LIVES[lv],ans:null,got:new Set(),miss:[],over:false,won:false,say:'',P:mode==='solo'?[{name:'You'}]:[{name:'Player 1'},{name:'Player 2'}]};
+ if(mode==='solo'){const L=W[LIST[lv]].split(' ');G.ans=L[Math.floor(Math.random()*L.length)];G.say=`Guess the word one letter at a time. Every wrong letter pops one of Dino's balloons!`}
+ else G.say='Player 1, type a secret word for Player 2 to guess. Letters only.';draw()}
+function setWord(v){v=(v||'').toLowerCase().trim();if(!/^[a-z]{3,12}$/.test(v)){G.say='Please type a word of 3 to 12 letters, letters only.';return draw()}
+ G.ans=v;G.say='';draw();Cover.show('Pass to Player 2','Player 1 has picked a secret word. No peeking, Player 1!',"I'm Player 2",()=>{G.say=`Player 2, guess the word one letter at a time. Don't let Dino lose all his balloons!`;draw()})}
+function guess(c){if(G.over||!G.ans||Cover.on()||G.got.has(c)||G.miss.includes(c))return;
+ if(G.ans.includes(c)){G.got.add(c);G.say=`Yes! There ${G.ans.split(c).length-1>1?'are '+(G.ans.split(c).length-1):'is one'} ${c.toUpperCase()}.`}
+ else{G.miss.push(c);G.say=`No ${c.toUpperCase()}. Pop! ${G.lives-G.miss.length} balloon${G.lives-G.miss.length===1?'':'s'} left.`}
+ const g2=mode==='solo'?'You win!':'Player 2 wins!';
+ if([...G.ans].every(x=>G.got.has(x))){G.over=G.won=true;G.say=`${g2} The word is ${G.ans.toUpperCase()}. Dino keeps ${G.lives-G.miss.length} balloon${G.lives-G.miss.length===1?'':'s'}!`}
+ else if(G.miss.length>=G.lives){G.over=true;G.say=mode==='solo'?`All the balloons popped! The word was ${G.ans.toUpperCase()}. Better luck next time!`:`All the balloons popped! The word was ${G.ans.toUpperCase()}. Player 1 wins!`}
+ draw()}
+function AV(){Av.sync($('#avbar'),G.P,mode==='solo'?-1:(G.ans?1:0),G.over?(mode==='solo'?(G.won?[0]:[-1]):(G.won?[1]:[0])):null)}
+function draw(){AV();const left=G.lives-G.miss.length;
+ let svg='<svg viewBox="0 0 400 340" aria-hidden="true">';const cx=200,cy=232;
+ for(let i=0;i<G.lives;i++){const t=G.lives>1?i/(G.lives-1):.5,x=60+t*280,y=60+Math.sin(t*Math.PI)*-30+(i%2)*28,popped=i>=left;
+  svg+=`<g class="bl${popped?' pop':''}"><path d="M${x} ${y+30} Q${(x+cx)/2} ${y+90} ${cx+(t-.5)*16} ${cy}" stroke="#7a5a3a" stroke-width="1.5" fill="none"/><ellipse cx="${x}" cy="${y}" rx="22" ry="27" fill="${BC[i%8]}"/><ellipse cx="${x-8}" cy="${y-10}" rx="6" ry="9" fill="#fff" opacity=".45"/><path d="M${x-4} ${y+27}l4 6 4-6z" fill="${BC[i%8]}"/></g>`}
+ svg+='</svg><img src="dino.webp" alt="Dino holding balloons">';$('#stage').innerHTML=svg;
+ $('#left').textContent=G.ans?`${left} of ${G.lives} balloons left`:'';
+ $('#setup').innerHTML=mode!=='solo'&&!G.ans?`<div class="setw"><input id="sw" type="password" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Secret word"><button class="btn" id="swB">Use this word</button></div>`:'';
+ if($('#swB')){$('#swB').onclick=()=>setWord($('#sw').value);$('#sw').onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')setWord($('#sw').value)}}
+ $('#word').innerHTML=G.ans?[...G.ans].map(c=>`<span class="${G.over&&!G.got.has(c)?'miss':''}">${G.got.has(c)||G.over?c:''}</span>`).join(''):'';
+ $('#ab').innerHTML=G.ans?[...'abcdefghijklmnopqrstuvwxyz'].map(c=>`<button data-c="${c}" class="${G.got.has(c)?'hit':G.miss.includes(c)?'no':''}" ${G.over||G.got.has(c)||G.miss.includes(c)?'disabled':''}>${c}</button>`).join(''):'';
+ $$('#ab button').forEach(b=>b.onclick=()=>guess(b.dataset.c));
+ $$('#mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));$('#say').textContent=G.say}
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(/^[a-zA-Z]$/.test(e.key))guess(e.key.toLowerCase())});
+$$('#mode button').forEach(b=>b.onclick=()=>{if(b.dataset.m===mode)return;mode=b.dataset.m;try{localStorage.setItem('mg-balloon-mode',mode)}catch(e){}restart()});
+$('#newg').onclick=restart;
+restart();window.__state=()=>G;window.__bl={guess,setWord};
+
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

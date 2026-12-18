@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snakes and Ladders</title>
+<meta name="claude:search" content="Snakes and Ladders for 2 to 4 players: roll the die and race to 100. Ladders take you up, snakes slide you down. People and computers can play.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:12px 16px;font-weight:700;min-height:24px}
+
+.sb{position:relative;width:min(100%,600px);aspect-ratio:1;margin:0 auto;border-radius:14px;overflow:hidden;box-shadow:0 0 0 6px #7a5230,0 10px 0 6px #4a3524,0 18px 30px #0006}
+.sb svg{position:absolute;inset:0;width:100%;height:100%}
+.tok{position:absolute;width:7.4%;aspect-ratio:1;border-radius:50%;background:#fffaf0;box-shadow:0 0 0 3px var(--c),0 3px 5px #0007;overflow:hidden;transform:translate(-50%,-50%);z-index:3}
+html:not([data-motion=off]) .tok{transition:left .18s,top .18s}
+.tok img{width:100%;height:100%;display:block}
+.ctl{display:flex;gap:16px;align-items:center;justify-content:center;margin:14px 0 0}
+.die{width:72px;height:72px;filter:drop-shadow(0 4px 4px #0005)}.die svg{width:100%;height:100%}
+html:not([data-motion=off]) .die.spin{animation:spin .5s ease-out}
+@keyframes spin{from{transform:rotate(-200deg) scale(.7)}to{transform:none}}
+.ctl .btn{font-size:20px;padding:12px 30px}
+
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Snakes and Ladders</h1><div class="tools"><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Take turns rolling the die and moving your animal. Land at the bottom of a ladder to climb it, or on a snake's head to slide down. First to 100 wins!</p>
+<div id="seats"></div>
+<div id="avbar"></div>
+<div class="sb" id="sb"></div>
+<div class="ctl"><div class="die" id="die"></div><span id="rollW"></span></div>
+<div class="say" id="say" style="margin-top:14px"></div>
+<p class="guess">My guesses, please check: you don't need an exact roll to finish, so reaching or passing 100 wins. Rolling a 6 doesn't give an extra turn. It's all luck, so there are no difficulty levels.</p>
+</div>
+<script src="cover.js"></script><script src="seats.js"></script><script src="avatar.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+const PIP={1:[[50,50]],2:[[28,28],[72,72]],3:[[28,28],[50,50],[72,72]],4:[[28,28],[72,28],[28,72],[72,72]],5:[[28,28],[72,28],[50,50],[28,72],[72,72]],6:[[28,26],[72,26],[28,50],[72,50],[28,74],[72,74]]};
+const dieSvg=v=>`<svg viewBox="0 0 100 100"><rect x="2" y="2" width="96" height="96" rx="18" fill="#fffaf0"/>${(PIP[v]||[]).map(([a,b])=>`<circle cx="${a}" cy="${b}" r="9" fill="#1d1a16"/>`).join('')}</svg>`;
+const LAD={4:25,13:46,33:49,42:63,50:69,62:81,74:92};
+const SNK={27:5,40:3,43:18,54:31,66:45,76:58,89:53,99:41};
+const COL=['#d9472b','#2f6ee0','#2f8a4a','#8a4fc2'];
+let G,busy=false,spin=false;
+const later=(f,t)=>{const g=G;setTimeout(()=>{if(G===g)f()},t)};
+const SE=window.Seats('snakes',$('#seats'),()=>restart());
+const nm=i=>G.P[i].name,you=i=>nm(i)==='You';
+const xy=n=>{const r=Math.floor((n-1)/10),c=(n-1)%10,col=r%2?9-c:c;return[(col+.5)*10,(9-r+.5)*10]};
+function boardSvg(){let h='<svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="lr" x1="0" x2="1"><stop offset="0" stop-color="#b5824a"/><stop offset="1" stop-color="#8a5a2e"/></linearGradient></defs>';
+ const C=['#f6e7c8','#e9d3a8','#dbe8c8','#f3d9c4'];
+ for(let n=1;n<=100;n++){const [x,y]=xy(n);h+=`<rect x="${x-5}" y="${y-5}" width="10" height="10" fill="${C[(Math.floor((n-1)/10)+n)%2+(n%3===0?2:0)]}"/><text x="${x-4.2}" y="${y-2}" font-size="2.6" font-family="Nunito,sans-serif" font-weight="800" fill="#7a5a3a">${n}</text>`}
+ for(const [a,b] of Object.entries(LAD)){const [x1,y1]=xy(+a),[x2,y2]=xy(b);const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy),ox=-dy/L*1.6,oy=dx/L*1.6;
+  h+=`<g stroke="url(#lr)" stroke-width=".9" stroke-linecap="round"><line x1="${x1+ox}" y1="${y1+oy}" x2="${x2+ox}" y2="${y2+oy}"/><line x1="${x1-ox}" y1="${y1-oy}" x2="${x2-ox}" y2="${y2-oy}"/>`;
+  for(let t=.12;t<.95;t+=3.2/L){h+=`<line x1="${x1+dx*t+ox}" y1="${y1+dy*t+oy}" x2="${x1+dx*t-ox}" y2="${y1+dy*t-oy}" stroke-width=".7"/>`}h+='</g>'}
+ const SC=['#4f9a5c','#e9a20f','#8a4fc2','#d9472b','#21a5b3','#e05c9a','#2f6ee0','#7a8f2a'];let k=0;
+ for(const [a,b] of Object.entries(SNK)){const [x1,y1]=xy(+a),[x2,y2]=xy(b);const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy),nx=-dy/L,ny=dx/L,w=3;
+  let d=`M${x1} ${y1}`;const seg=4;for(let s=1;s<=seg;s++){const t=s/seg,mx=x1+dx*(t-.5/seg)+nx*w*(s%2?1:-1),my=y1+dy*(t-.5/seg)+ny*w*(s%2?1:-1);d+=` Q${mx} ${my} ${x1+dx*t} ${y1+dy*t}`}
+  const c=SC[k++%SC.length];h+=`<path d="${d}" stroke="#0003" stroke-width="2.6" fill="none" stroke-linecap="round" transform="translate(.4 .6)"/><path d="${d}" stroke="${c}" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="${d}" stroke="#fff6" stroke-width=".5" fill="none" stroke-dasharray="1 1.5"/>`;
+  h+=`<circle cx="${x1}" cy="${y1}" r="2" fill="${c}"/><circle cx="${x1-.7}" cy="${y1-.5}" r=".45" fill="#fff"/><circle cx="${x1+.7}" cy="${y1-.5}" r=".45" fill="#fff"/><circle cx="${x1-.7}" cy="${y1-.5}" r=".22" fill="#111"/><circle cx="${x1+.7}" cy="${y1-.5}" r=".22" fill="#111"/>`}
+ return h+'</svg>'}
+const BOARD=boardSvg();
+function restart(){busy=false;G={P:SE.get(),pos:[],turn:0,die:0,over:false,say:''};G.pos=G.P.map(()=>0);G.say=`Everyone starts off the board. ${nm(0)==='You'?'You go':nm(0)+' goes'} first.`;draw();next()}
+function next(){if(G.over)return;if(G.P[G.turn].cpu){busy=true;draw();later(()=>{busy=false;roll()},1100)}else draw()}
+function roll(){if(G.over||busy)return;const i=G.turn,v=1+Math.floor(Math.random()*6);G.die=v;spin=true;busy=true;
+ const start=G.pos[i],target=Math.min(100,start+v);G.say=`${nm(i)} ${you(i)?'roll':'rolls'} a ${v}.`;draw();
+ let p=start;const step=()=>{if(p<target){p++;G.pos[i]=p;draw();later(step,230);return}
+  let msg='';if(LAD[p]){msg=` A ladder! Up to ${LAD[p]}.`;later(()=>{G.pos[i]=LAD[p];after(msg)},500);return}
+  if(SNK[p]){msg=` Oh no, a snake! Down to ${SNK[p]}.`;later(()=>{G.pos[i]=SNK[p];after(msg)},500);return}after('')};
+ later(step,500)}
+function after(msg){const i=G.turn;G.say+=msg;
+ if(G.pos[i]>=100){G.over=true;G.win=[i];const hum=G.P.filter(p=>!p.cpu).length;G.say+=' '+(you(i)?'You win! You reached 100!':G.P[i].cpu&&hum===1?`${nm(i)} reaches 100 and wins. Better luck next time.`:`${nm(i)} wins! ${nm(i)} reached 100!`);busy=false;return draw()}
+ draw();later(()=>{busy=false;G.turn=(G.turn+1)%G.P.length;next()},msg?1300:900)}
+function AV(){Av.sync($('#avbar'),G.P,G.turn,G.over?G.win:null)}
+function draw(){AV();const imgs=G.P.map((_,k)=>{const im=document.querySelector(`#avbar [data-s="${k}"] img`);return im?im.getAttribute('src'):''});
+ const at={};let h=BOARD;G.pos.forEach((p,k)=>{if(!p)return;(at[p]=at[p]||[]).push(k)});
+ for(const p in at)at[p].forEach((k,j)=>{const [x,y]=xy(+p),n=at[p].length,off=n>1?(j-(n-1)/2)*2.6:0;h+=`<div class="tok" style="--c:${COL[k]};left:${x+off}%;top:${y+(n>1?off*.4:0)}%" aria-label="${G.P[k].name} on ${p}"><img src="${imgs[k].replace('-sad','')}" alt=""></div>`});
+ $('#sb').innerHTML=h;
+ $('#die').innerHTML=dieSvg(G.die);$('#die').classList.toggle('spin',spin);spin=false;
+ const mine=!G.over&&!busy&&!G.P[G.turn].cpu;$('#rollW').innerHTML=mine?`<button class="btn" id="rollB">Roll</button>`:'';if($('#rollB'))$('#rollB').onclick=roll;
+ let s=G.say;if(!G.over&&!busy)s=(s?s+' ':'')+(G.P[G.turn].cpu?`${nm(G.turn)} is rolling...`:`${you(G.turn)?'Your':nm(G.turn)+"'s"} turn. Tap Roll.`);
+ const pos=G.P.map((p,k)=>`${p.name}: ${G.pos[k]||'start'}`).join(' · ');$('#say').textContent=s+'  ('+pos+')'}
+$('#newg').onclick=restart;
+restart();window.__state=()=>G;window.__sn={roll,LAD,SNK};
+
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

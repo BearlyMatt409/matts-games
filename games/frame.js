@@ -1,0 +1,1 @@
+{const send=()=>{try{if(parent!==window)parent.postMessage({mgH:Math.ceil(document.body.getBoundingClientRect().height)},'*')}catch(e){}};const ro=new ResizeObserver(send);ro.observe(document.body);addEventListener('load',send);send();}

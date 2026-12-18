@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Farkle</title>
+<meta name="claude:search" content="Farkle, the six-dice push-your-luck game, for 2 to 4 people or computers. Roll, set aside scoring dice, and decide whether to bank your points or risk them. First past 10,000 wins.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.lay{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
+.side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:14px;align-items:start}
+@media(max-width:760px){.side{grid-template-columns:minmax(0,1fr)}}
+.felt{display:flex;flex-direction:column;gap:16px;padding:18px}
+.dice{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(12px,2.4vw,24px);max-width:960px;margin:10px auto 30px;width:100%}
+@media(max-width:620px){.dice{grid-template-columns:repeat(3,minmax(0,1fr));max-width:420px;row-gap:40px}}
+.die{aspect-ratio:1;border:0;border-radius:18%;cursor:pointer;position:relative;padding:0;background:none;transition:transform .15s}
+.die svg{width:100%;height:100%;display:block}
+.die:disabled{cursor:default}
+.die.sel{transform:translateY(-10px)}
+.die .tag{position:absolute;left:50%;bottom:-28px;transform:translateX(-50%);font:700 15px Nunito,sans-serif;color:#ffe2a8;white-space:nowrap;visibility:hidden}
+.die.sel .tag,.die.kept .tag{visibility:visible}
+.die.kept{opacity:.45;transform:scale(.86)}
+.die.kept .tag{color:#efe3d0}
+.die.blank{opacity:.25}
+.die.spin{animation:spin .45s ease-out}
+@keyframes spin{0%{transform:rotate(-200deg) scale(.6)}100%{transform:none}}
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:12px 16px;font-weight:700;min-height:24px}
+.acts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.turnpts{display:flex;justify-content:center;gap:22px;flex-wrap:wrap;color:#efe3d0;font-weight:700;font-size:17px}
+.turnpts b{color:#ffe2a8;font-size:22px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+td{font-variant-numeric:tabular-nums}
+tr.cur td{font-weight:800;background:#ffd88a33}
+.guide td{font-size:14px}
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Farkle</h1><div class="tools"><div class="seg" id="level" role="group" aria-label="Computer difficulty"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Roll six dice and set aside at least one scoring die. Then bank your points, or roll the rest to push your luck. Roll nothing that scores and you Farkle, losing the points from that turn. First past 10,000 wins.</p>
+<div id="seats"></div>
+<div id="avbar"></div>
+<div class="lay">
+<div class="felt">
+<div class="turnpts"><span>This turn: <b id="tp">0</b></span><span>Picked: <b id="sp">0</b></span></div>
+<div class="dice" id="dice"></div>
+<div class="say" id="say"></div>
+<div class="acts" id="acts"></div>
+</div>
+<div class="side">
+<div class="panel"><h2>Scores</h2><table id="score"></table></div>
+<div class="panel guide"><h2>What scores</h2><table>
+<tr><td>Each 1</td><td>100</td></tr><tr><td>Each 5</td><td>50</td></tr>
+<tr><td>Three 1s</td><td>1,000</td></tr><tr><td>Three of any other number</td><td>number × 100</td></tr>
+<tr><td>Four of a kind</td><td>1,000</td></tr><tr><td>Five of a kind</td><td>2,000</td></tr><tr><td>Six of a kind</td><td>3,000</td></tr>
+<tr><td>1 2 3 4 5 6 straight</td><td>1,500</td></tr><tr><td>Three pairs</td><td>1,500</td></tr><tr><td>Four of a kind and a pair</td><td>1,500</td></tr><tr><td>Two sets of three</td><td>2,500</td></tr>
+</table></div>
+</div>
+</div>
+<p class="guess">My guesses, please check: these are the most common Farkle scores. Combos only count within a single roll. You need no minimum score to get on the board. If you score with all six dice, you get "hot dice" and can roll all six again. When someone reaches 10,000, everyone else gets one last turn to beat them. No turns pass the device under a cover, because Farkle has no hidden cards.</p>
+</div>
+<script src="level.js"></script>
+<script src="cover.js"></script>
+<script src="seats.js"></script>
+<script src="avatar.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+let G,busy=false;
+const later=(f,t)=>{const g=G;setTimeout(()=>{if(G===g)f()},t)};
+const TARGET=10000;
+const PIP={1:[[50,50]],2:[[28,28],[72,72]],3:[[28,28],[50,50],[72,72]],4:[[28,28],[72,28],[28,72],[72,72]],5:[[28,28],[72,28],[50,50],[28,72],[72,72]],6:[[28,26],[72,26],[28,50],[72,50],[28,74],[72,74]]};
+const dieSvg=v=>`<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="2" y="2" width="96" height="96" rx="18" fill="#fffaf0"/><path d="M2 60V84a16 16 0 0 0 16 14h66a16 16 0 0 0 14-14V60q-48 26-96 0z" fill="#0001"/>${v?PIP[v].map(([a,b])=>`<circle cx="${a}" cy="${b}" r="9" fill="${v===1||v===5?'#b5583a':'#1d1a16'}"/>`).join(''):''}</svg>`;
+const fmt=n=>n.toLocaleString('en-AU');
+/* score a set of dice where every die must count; -1 if any die does not score */
+function score(vals){
+ if(!vals.length)return -1;
+ const c=[0,0,0,0,0,0,0];vals.forEach(v=>c[v]++);
+ let best=-1;
+ if(vals.length===6){
+  const ns=c.slice(1).filter(Boolean).sort((a,b)=>a-b).join('');
+  if(ns==='111111')best=1500;
+  else if(ns==='222')best=1500;
+  else if(ns==='33')best=2500;
+  else if(ns==='24')best=1500;
+ }
+ let tot=0;
+ for(let f=1;f<=6;f++){const n=c[f];if(!n)continue;
+  const single=f===1?100:f===5?50:0,kind=k=>k===3?(f===1?1000:f*100):k===4?1000:k===5?2000:3000;
+  if(n>=3){let o=kind(n);if(single)o=Math.max(o,kind(3)+(n-3)*single);tot+=o}
+  else if(single)tot+=single*n;
+  else {tot=-1;break}
+ }
+ return Math.max(best,tot);
+}
+/* every scoring choice from the free dice: [{idx,score}] */
+function choices(){
+ const free=G.dice.map((d,i)=>d.kept?-1:i).filter(i=>i>=0),out=[];
+ for(let m=1;m<1<<free.length;m++){const idx=free.filter((_,k)=>m>>k&1),s=score(idx.map(i=>G.dice[i].v));if(s>0)out.push({idx,score:s})}
+ return out;
+}
+const freeCount=()=>G.dice.filter(d=>!d.kept).length;
+const selIdx=()=>G.dice.map((d,i)=>d.sel?i:-1).filter(i=>i>=0);
+const selScore=()=>{const s=selIdx();return s.length?score(s.map(i=>G.dice[i].v)):0};
+const nm=i=>G.P[i].name;
+const isYou=i=>nm(i)==='You';
+function fresh(P){return{P,scores:P.map(()=>0),turn:0,dice:Array.from({length:6},()=>({v:0,kept:false,sel:false})),turnPts:0,phase:'start',finalFrom:-1,over:false,say:'',spin:false,banked:P.map(()=>0)}}
+function startTurn(p,msg){
+ G.turn=p;G.turnPts=0;G.phase='start';G.dice.forEach(d=>{d.v=0;d.kept=false;d.sel=false});
+ const last=G.finalFrom>=0?' Last turn to beat '+fmt(G.scores[G.finalFrom])+'!':'';
+ G.say=(msg?msg+' ':'')+(G.P[p].cpu?`${nm(p)} is up.`:isYou(p)?'Your turn. Roll the dice!':`${nm(p)}, your turn. Roll the dice!`)+last;
+ busy=!!G.P[p].cpu;draw();
+ if(G.P[p].cpu)later(cpuRoll,1400);
+}
+function roll(){
+ G.dice.forEach(d=>{if(!d.kept){d.v=1+Math.floor(Math.random()*6);d.sel=false}});
+ G.spin=true;G.phase='pick';
+ const ch=choices();
+ if(!ch.length){
+  const lost=G.turnPts;G.turnPts=0;G.phase='farkle';
+  G.say=`Farkle! ${G.P[G.turn].cpu||!isYou(G.turn)?nm(G.turn)+' rolled':'You rolled'} nothing that scores${lost?' and lost '+fmt(lost)+' points':''}.`;
+  draw();G.spin=false;busy=true;later(()=>endTurn(G.say),2200);return;
+ }
+ G.say=G.P[G.turn].cpu?`${nm(G.turn)} rolled. Thinking...`:'Tap the scoring dice you want to keep.';
+ draw();G.spin=false;
+}
+function keep(){
+ const s=selScore(),idx=selIdx();if(s<=0)return false;
+ idx.forEach(i=>{G.dice[i].kept=true;G.dice[i].sel=false});G.turnPts+=s;
+ if(G.dice.every(d=>d.kept)){G.dice.forEach(d=>{d.kept=false;d.v=0});G.hot=true}else G.hot=false;
+ return true;
+}
+function bank(){
+ const p=G.turn;G.scores[p]+=G.turnPts;const got=G.turnPts;G.turnPts=0;
+ let msg=`${isYou(p)?'You banked':nm(p)+' banked'} ${fmt(got)} points.`;
+ if(G.finalFrom<0&&G.scores[p]>=TARGET){G.finalFrom=p;msg+=` ${isYou(p)?'You reached':nm(p)+' reached'} ${fmt(TARGET)}! Everyone else gets one last turn.`}
+ endTurn(msg);
+}
+function endTurn(msg){
+ const n=G.P.length,nt=(G.turn+1)%n;
+ if(G.finalFrom>=0&&nt===G.finalFrom){
+  G.over=true;G.phase='over';busy=false;const top=Math.max(...G.scores),w=G.P.map((_,i)=>i).filter(i=>G.scores[i]===top);
+  G.say=msg+' '+(w.length>1?`Game over. It's a tie between ${w.map(nm).join(' and ')} on ${fmt(top)}!`:isYou(w[0])?`Game over. You win with ${fmt(top)}!`:`Game over. ${nm(w[0])} wins with ${fmt(top)}!`);
+  G.dice.forEach(d=>{d.sel=false});draw();return;
+ }
+ startTurn(nt,msg);
+}
+/* computer */
+const LVL=()=>LV.get();
+function cpuRoll(){busy=true;roll();if(G.phase==='pick')later(cpuPick,1600)}
+function cpuPick(){
+ const ch=choices(),lv=LVL(),fc=freeCount();
+ const bonus=[0,0,40,80,120,200,300];
+ let best=ch[0],bv=-1;
+ for(const c of ch){const left=fc-c.idx.length;const v=c.score+(lv==='easy'?0:bonus[left===0?6:left])+(lv==='easy'?Math.random()*60:0);if(v>bv){bv=v;best=c}}
+ best.idx.forEach(i=>G.dice[i].sel=true);
+ const sc=best.score;G.say=`${nm(G.turn)} keeps ${best.idx.map(i=>G.dice[i].v).sort().join(', ')} for ${fmt(sc)}.`;draw();
+ later(()=>{keep();const left=freeCount();const tot=G.turnPts,p=G.turn,mine=G.scores[p];
+  const leader=Math.max(...G.scores.filter((_,i)=>i!==p));
+  let stop;
+  if(G.finalFrom>=0)stop=mine+tot>leader;
+  else if(mine+tot>=TARGET)stop=true;
+  else if(G.hot)stop=false;
+  else if(lv==='easy')stop=tot>=300+Math.floor(Math.random()*4)*100;
+  else{const T=lv==='hard'?{1:300,2:300,3:400,4:550,5:1000,6:1e9}:{1:250,2:300,3:350,4:450,5:600,6:1e9};stop=tot>=T[left]}
+  if(stop){G.say=`${nm(p)} banks ${fmt(tot)}.`;draw();later(bank,1300)}
+  else{G.say=`${nm(p)} has ${fmt(tot)} this turn and rolls ${G.hot?'all six again (hot dice!)':left+' dice'}.`;draw();later(cpuRoll,1400)}
+ },1500);
+}
+/* drawing */
+function AV(){Av.sync($('#avbar'),G.P,G.over?-1:G.turn,G.over?(()=>{const t=Math.max(...G.scores);return G.P.map((_,i)=>G.scores[i]===t?i:-1).filter(i=>i>=0)})():null)}
+function draw(){AV();
+ const human=!G.P[G.turn].cpu&&!busy&&!G.over;
+ $('#dice').innerHTML=G.dice.map((d,i)=>{const can=human&&G.phase==='pick'&&!d.kept;return `<button class="die${d.sel?' sel':''}${d.kept?' kept':''}${!d.v?' blank':''}${G.spin&&!d.kept&&d.v?' spin':''}" data-i="${i}" ${can?'':'disabled'} aria-pressed="${d.sel}" aria-label="${d.v?'Die '+d.v:'Not rolled'}${d.kept?', kept':d.sel?', picked':''}">${dieSvg(d.v)}<span class="tag">${d.kept?'Kept':'Picked'}</span></button>`}).join('');
+ $('#dice').querySelectorAll('.die').forEach(b=>b.onclick=()=>{const d=G.dice[+b.dataset.i];if(!human||G.phase!=='pick'||d.kept)return;d.sel=!d.sel;
+  const s=selScore();G.say=!selIdx().length?'Tap the scoring dice you want to keep.':s>0?`Those dice score ${fmt(s)}.`:'Every die you keep has to score. Try a different pick.';draw()});
+ const s=selScore();
+ $('#tp').textContent=fmt(G.turnPts);$('#sp').textContent=s>0?fmt(s):'0';
+ const fc=freeCount(),left=fc-selIdx().length;
+ let acts='';
+ if(human&&G.phase==='start')acts=`<button class="btn" data-a="roll">Roll ${fc===6?'the dice':fc+' dice'}</button>`;
+ if(human&&G.phase==='pick'){const ok=s>0;const again=left===0?'all 6 again (hot dice!)':left+(left===1?' die':' dice');
+  acts=`<button class="btn" data-a="keeproll" ${ok?'':'disabled'}>Keep and roll ${again}</button><button class="btn alt" data-a="bank" ${ok?'':'disabled'}>Keep and bank ${fmt(G.turnPts+(ok?s:0))}</button>`}
+ if(G.over)acts='<button class="btn" data-a="new">Play again</button>';
+ $('#acts').innerHTML=acts;
+ $('#acts').querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;
+  if(a==='new'){restart();return}
+  if(a==='roll'){roll();return}
+  if(a==='keeproll'){if(keep()){G.phase='start';roll()}return}
+  if(a==='bank'){if(keep())bank()}});
+ $('#say').textContent=G.say;
+ $('#score').innerHTML=`<tr><th>Player</th><th>Score</th></tr>`+G.P.map((p,i)=>`<tr class="${i===G.turn&&!G.over?'cur':''}"><td></td><td>${fmt(G.scores[i])}</td></tr>`).join('')+`<tr><td>Target</td><td>${fmt(TARGET)}</td></tr>`;
+ $('#score').querySelectorAll('tr td:first-child').forEach((td,i)=>{if(i<G.P.length)td.textContent=G.P[i].name});
+ $('#level').style.display=G.P.some(p=>p.cpu)?'':'none';
+}
+const LV=window.Level('farkle',$('#level'),()=>restart());
+const SE=window.Seats('farkle',$('#seats'),()=>restart());
+function restart(){busy=false;Cover.hide();G=fresh(SE.get());startTurn(0,'')}
+$('#newg').onclick=restart;
+restart();window.__state=()=>G;window.__farkle={score};
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tic-tac-toe</title>
+<meta name="claude:search" content="Tic-tac-toe: take turns putting X and O on a 3 by 3 grid. Three in a row wins. Play the computer or a friend.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:12px 16px;font-weight:700;min-height:24px}
+
+.tg{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(100%,420px);margin:0 auto;background:#7a5230;padding:10px;border-radius:18px;box-shadow:0 8px 0 #4a3524,0 14px 26px #0006}
+.tc{aspect-ratio:1;border:0;border-radius:12px;background:linear-gradient(#fffaf0,#f3e3c6);cursor:pointer;display:grid;place-items:center;padding:0;box-shadow:inset 0 -4px 0 #0001}
+.tc[disabled]{cursor:default}
+.tc svg{width:70%;height:70%}
+.tc.win{background:linear-gradient(#fff1b8,#ffd06b)}
+.tc.last{box-shadow:inset 0 0 0 3px #f2bf5e}
+html:not([data-motion=off]) .tc svg.new{animation:pop .25s ease-out}
+@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+.key{display:flex;gap:18px;justify-content:center;margin:12px 0 0;font-weight:800;color:#efe3d0}
+
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Tic-tac-toe</h1><div class="tools"><div class="seg" role="group" aria-label="Opponent"><button id="mCpu">vs Computer</button><button id="mPvp">vs Friend</button></div><div class="seg" id="level" role="group" aria-label="Difficulty"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Take turns marking a square. Get three of yours in a row, across, down or corner to corner, to win.</p>
+
+<div id="avbar"></div>
+<div class="tg" id="board"></div>
+<div class="key" id="key"></div>
+<div class="say" id="say" style="margin-top:14px"></div>
+<p class="guess">My guesses, please check: you are X against the computer, and the first move swaps between X and O each game. Easy plays mostly at random, Medium blocks you, and Hard never loses.</p>
+</div>
+<script src="level.js"></script><script src="cover.js"></script><script src="avatar.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+const X='<svg viewBox="0 0 100 100"><path d="M20 20L80 80M80 20L20 80" stroke="#d9472b" stroke-width="16" stroke-linecap="round"/></svg>',O='<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="32" stroke="#2f6ee0" stroke-width="15" fill="none"/></svg>';
+const LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+let G,busy=false,games=0;
+const later=(f,t)=>{const g=G;setTimeout(()=>{if(G===g)f()},t)};
+const LV=window.Level('ttt',$('#level'),()=>restart(G.cpu));
+const win=B=>{for(const l of LINES)if(B[l[0]]&&B[l[0]]===B[l[1]]&&B[l[1]]===B[l[2]])return l;return null};
+function mm(B,p,me){const w=win(B);if(w)return B[w[0]]===me?10:-10;if(B.every(Boolean))return 0;let best=p===me?-99:99;
+ for(let i=0;i<9;i++)if(!B[i]){B[i]=p;const v=mm(B,p==='X'?'O':'X',me);B[i]=null;best=p===me?Math.max(best,v-(v>0?1:-1)*0):Math.min(best,v)}return best}
+function pick(B,me){const lvl=LV.get(),op=me==='X'?'O':'X',empty=B.map((v,i)=>v?-1:i).filter(i=>i>=0),r=a=>a[Math.floor(Math.random()*a.length)];
+ const find=p=>empty.find(i=>{B[i]=p;const w=win(B);B[i]=null;return w});
+ const w=find(me);if(w!=null&&(lvl!=='easy'||Math.random()<.8))return w;
+ if(lvl==='easy')return r(empty);
+ const bl=find(op);if(bl!=null)return bl;
+ if(lvl==='medium'){if(!B[4]&&Math.random()<.5)return 4;return r(empty)}
+ let best=-99,bs=[];for(const i of empty){B[i]=me;const v=mm(B,op,me);B[i]=null;if(v>best){best=v;bs=[i]}else if(v===best)bs.push(i)}return r(bs)}
+const fresh=cpu=>{const first=games%2?'O':'X';games++;return{cpu,B:Array(9).fill(null),turn:first,first,last:-1,say:''}};
+const nm=p=>G.cpu?(p==='X'?'You':'The computer'):(p==='X'?'Player X':'Player O');
+const over=()=>win(G.B)||G.B.every(Boolean);
+function status(){const w=win(G.B);if(w){const p=G.B[w[0]];return G.cpu?(p==='X'?'You win! Three in a row!':'The computer wins with three in a row. Better luck next time.'):`${nm(p)} wins! Three in a row!`}
+ if(G.B.every(Boolean))return "It's a draw! Nobody got three in a row.";
+ if(G.cpu&&G.turn==='O')return (G.say?G.say+' ':'')+'The computer is thinking...';
+ return (G.say?G.say+' ':'')+(G.cpu?'Your turn. Tap a square.':`${nm(G.turn)}'s turn. Tap a square.`)}
+function AV(){const w=win(G.B);Av.sync($('#avbar'),[{name:G.cpu?'You':'Player X'},{name:G.cpu?'Computer':'Player O',cpu:G.cpu}],G.turn==='X'?0:1,over()?(w?[G.B[w[0]]==='X'?0:1]:[]):null)}
+function draw(anim){AV();const w=new Set(win(G.B)||[]);const can=!busy&&!over()&&!(G.cpu&&G.turn==='O');
+ $('#board').innerHTML=G.B.map((v,i)=>`<button class="tc${w.has(i)?' win':''}${i===G.last&&!w.size?' last':''}" data-i="${i}" ${can&&!v?'':'disabled'} aria-label="Square ${i+1}: ${v||'empty'}">${v?(v==='X'?X:O).replace('<svg',i===anim?'<svg class="new"':'<svg'):''}</button>`).join('');
+ $$('#board .tc').forEach(b=>b.onclick=()=>play(+b.dataset.i));
+ $('#key').innerHTML=`<span style="color:#ff9a80">✕ ${nm('X')}</span><span style="color:#9cc0ff">◯ ${G.cpu?'Computer':'Player O'}</span><span>${nm(G.first)} ${G.cpu&&G.first==='X'?'go':'goes'} first this game</span>`;
+ $('#mCpu').setAttribute('aria-pressed',G.cpu);$('#mPvp').setAttribute('aria-pressed',!G.cpu);$('#say').textContent=status()}
+function place(i){G.B[i]=G.turn;G.last=i;if(!over())G.turn=G.turn==='X'?'O':'X';draw(i)}
+function play(i){if(busy||over()||G.B[i]||(G.cpu&&G.turn==='O'))return;G.say='';place(i);if(G.cpu&&!over())cpuMove()}
+function cpuMove(){busy=true;draw();later(()=>{const i=pick(G.B.slice(),'O');busy=false;G.say='';place(i)},1000)}
+function restart(cpu){busy=false;G=fresh(cpu);draw();if(G.cpu&&G.turn==="O")cpuMove()}
+$('#newg').onclick=()=>restart(G.cpu);
+$('#mCpu').onclick=()=>{if(!G.cpu)restart(true)};$('#mPvp').onclick=()=>{if(G.cpu)restart(false)};
+restart(true);window.__state=()=>G;window.__tt={play,pick};
+
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

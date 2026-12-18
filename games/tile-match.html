@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tile Garden</title>
+<meta name="claude:search" content="Tile Garden: a tile matching puzzle. Take away matching pairs of free tiles from the stacked layout until the board is clear. Three layout sizes.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:12px 16px;font-weight:700;min-height:24px}
+
+.tb{position:relative;margin:0 auto;max-width:860px;background:radial-gradient(ellipse at 50% 30%,#6b9773,#4f7a5a 55%,#2f4d39);border-radius:20px;padding:22px 18px 14px 26px;box-shadow:inset 0 0 0 8px #4a3524,0 8px 0 #3a291c}
+.ti{position:relative;width:100%}
+.tt{position:absolute;border:0;padding:0;border-radius:9%/7%;background:linear-gradient(160deg,#fffdf6,#f1e4c8);box-shadow:3px 4px 0 #b99b6e,4px 6px 0 #8a6a44,4px 8px 8px #0005;cursor:pointer;display:grid;place-items:center;font:800 clamp(10px,2.6vw,24px) Fredoka,Nunito,sans-serif;line-height:1}
+.tt i{font-style:normal;display:block;font-size:1.1em;margin-top:2px}
+.tt.free{}
+.tt.lock{filter:brightness(.86);cursor:default}
+.tt.sel{background:linear-gradient(160deg,#fff1b8,#ffd06b);box-shadow:0 0 0 3px #b9781f,3px 4px 0 #b99b6e,4px 6px 0 #8a6a44}
+.tt.hint{box-shadow:0 0 0 3px #2f8a4a,3px 4px 0 #b99b6e,4px 6px 0 #8a6a44}
+.bar{display:flex;gap:14px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin:0 0 12px;font-weight:700;color:#efe3d0;font-size:18px}.bar b{color:#ffe2a8}
+
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Tile Garden</h1><div class="tools"><div class="seg" id="level" role="group" aria-label="Layout size"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Take away the tiles in matching pairs. You can only take a tile when nothing sits on top of it and its left or right side is open.</p>
+
+<div id="avbar"></div>
+<div class="bar"><span>Tiles left <b id="left">0</b></span><span>Pairs you can take <b id="moves">0</b></span><span><button class="btn alt" id="hint">Hint</button> <button class="btn alt" id="shuf">Shuffle</button></span></div>
+<div class="tb"><div class="ti" id="board"></div></div>
+<div class="say" id="say" style="margin-top:14px"></div>
+<p class="guess">My guesses, please check: Easy has 36 tiles, Medium 72 and Hard 108. Every deal can be cleared. If you run out of pairs, Shuffle mixes the tiles up: Easy gives you 3 shuffles, Medium 2 and Hard 1. Hint shows one pair you can take.</p>
+</div>
+<script src="level.js"></script><script src="cover.js"></script><script src="avatar.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+const TYPES=[];[['#d9472b','♥︎'],['#2f8a4a','♣︎'],['#2f6ee0','♦︎']].forEach(([c,s])=>{for(let n=1;n<=9;n++)TYPES.push({c,t:`<span>${n}<i>${s}</i></span>`,n:`${n} of ${c==='#d9472b'?'hearts':c==='#2f8a4a'?'clubs':'diamonds'}`})});
+[['☀︎','#e9a20f','sun'],['☾︎','#5a6bb8','moon'],['★︎','#e0a10d','star'],['✿︎','#d65a9a','flower'],['❄︎','#3fa7c9','snowflake'],['☂︎','#8a4fc2','umbrella'],['♫︎','#7a3f22','music'],['⚓︎','#2b4f7a','anchor'],['♛︎','#b5583a','crown']].forEach(([s,c,n])=>TYPES.push({c,t:`<span style="font-size:1.5em">${s}</span>`,n}));
+const SHUF={easy:3,medium:2,hard:1};
+let G,sel=-1,hint=[];
+const LV=window.Level('tiles',$('#level'),()=>restart());
+function positions(lv){const P=[];
+ const spec=lv==='easy'?[[0,0,0,8,4],[1,3,1,2,2]]:lv==='medium'?[[0,0,0,10,5],[1,2,1,6,3],[2,4,1,2,2]]:[[0,0,0,12,6],[1,2,1,8,4],[2,5,2,2,2]];
+ for(const [z,x0,y0,w,h] of spec)for(let y=0;y<h;y++)for(let x=0;x<w;x++)P.push({x:x0+x,y:y0+y,z});return P}
+function freeIn(P,alive,i){const p=P[i];if(P.some((q,j)=>alive[j]&&q.z>p.z&&q.x===p.x&&q.y===p.y))return false;
+ const l=P.some((q,j)=>alive[j]&&q.z===p.z&&q.y===p.y&&q.x===p.x-1),r=P.some((q,j)=>alive[j]&&q.z===p.z&&q.y===p.y&&q.x===p.x+1);return !l||!r}
+/* pick pairs of positions in an order that can be taken away, so every deal can be cleared */
+function pairUp(P,idx){for(let tries=0;tries<300;tries++){const alive=P.map((_,i)=>idx.includes(i)),out=[];let left=idx.length,ok=true;
+  while(left){const fr=idx.filter(i=>alive[i]&&freeIn(P,alive,i));if(fr.length<2){ok=false;break}
+   const a=fr.splice(Math.floor(Math.random()*fr.length),1)[0],b=fr[Math.floor(Math.random()*fr.length)];out.push([a,b]);alive[a]=alive[b]=false;left-=2}
+  if(ok)return out}return null}
+const mix=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function restart(){const lv=LV.get(),P=positions(lv),pr=pairUp(P,P.map((_,i)=>i));const pool=[];while(pool.length<pr.length)pool.push(...mix(TYPES.map((_,k)=>k)));
+ const ty=[];pr.forEach(([a,b],k)=>{ty[a]=ty[b]=pool[k]});
+ G={lv,P,ty,alive:P.map(()=>true),shuf:SHUF[lv],over:false,won:false,t0:Date.now(),say:'Tap two matching tiles that are free to take them away. A tile is free when nothing is on top of it and its left or right side is open.'};sel=-1;hint=[];draw()}
+const free=i=>G.alive[i]&&freeIn(G.P,G.alive,i);
+function pairs(){const f=G.P.map((_,i)=>i).filter(free),o=[];for(let a=0;a<f.length;a++)for(let b=a+1;b<f.length;b++)if(G.ty[f[a]]===G.ty[f[b]])o.push([f[a],f[b]]);return o}
+function tap(i){if(G.over||!free(i))return;hint=[];if(sel===i){sel=-1;return draw()}
+ if(sel>=0&&G.ty[sel]===G.ty[i]){G.alive[sel]=G.alive[i]=false;sel=-1;G.say='';check();return draw()}
+ if(sel>=0)G.say="Those two don't match.";sel=i;draw()}
+function check(){if(G.alive.every(a=>!a)){G.over=G.won=true;G.say='You win! Every tile is cleared.';return}
+ if(!pairs().length){if(G.shuf>0)G.say=`No pairs left to take. Tap Shuffle to mix up the tiles (${G.shuf} left).`;else{G.over=true;G.say='No pairs left and no shuffles left. Better luck next time!'}}}
+function shuffle(){if(G.over||G.shuf<=0)return;const idx=G.P.map((_,i)=>i).filter(i=>G.alive[i]);const pr=pairUp(G.P,idx);if(!pr)return;
+ const cnt={};idx.forEach(i=>cnt[G.ty[i]]=(cnt[G.ty[i]]||0)+1);const pt=[];for(const t in cnt)for(let k=0;k<cnt[t]/2;k++)pt.push(+t);mix(pt);
+ pr.forEach(([a,b],k)=>{G.ty[a]=G.ty[b]=pt[k]});
+ G.shuf--;sel=-1;hint=[];G.say=`Shuffled! ${G.shuf} shuffle${G.shuf===1?'':'s'} left.`;check();draw()}
+function AV(){Av.sync($('#avbar'),[{name:'You'}],-1,G.over?(G.won?[0]:[-1]):null)}
+function draw(){AV();const cols=Math.max(...G.P.map(p=>p.x))+1,rows=Math.max(...G.P.map(p=>p.y))+1,w=100/cols,h=1.32;
+ const b=$('#board');b.style.paddingBottom=`${rows*h*w}%`;
+ const order=G.P.map((p,i)=>i).filter(i=>G.alive[i]).sort((a,c)=>G.P[a].z-G.P[c].z||G.P[a].y-G.P[c].y||G.P[c].x-G.P[a].x);
+ b.innerHTML=order.map(i=>{const p=G.P[i],t=TYPES[G.ty[i]],f=free(i);return `<button class="tt ${f?'free':'lock'}${i===sel?' sel':''}${hint.includes(i)?' hint':''}" data-i="${i}" aria-label="${t.n}${f?'':', blocked'}" style="left:calc(${p.x*w}% - ${p.z*6}px);top:calc(${p.y*h*w/ (rows*h*w) *100}% - ${p.z*6}px);width:calc(${w}% - 3px);height:calc(${100/rows}% - 3px);color:${t.c};z-index:${p.z*100+p.y}">${t.t}</button>`}).join('');
+ $$('#board .tt').forEach(x=>x.onclick=()=>tap(+x.dataset.i));
+ $('#left').textContent=G.alive.filter(Boolean).length;$('#moves').textContent=pairs().length;
+ $('#shuf').textContent=`Shuffle (${G.shuf})`;$('#shuf').disabled=G.over||G.shuf<=0;$('#hint').disabled=G.over;$('#say').textContent=G.say}
+$('#hint').onclick=()=>{const p=pairs();if(p.length){hint=p[Math.floor(Math.random()*p.length)];sel=-1;G.say='Those two glowing tiles make a pair.';draw()}};
+$('#shuf').onclick=shuffle;$('#newg').onclick=restart;
+restart();window.__state=()=>G;window.__tl={tap,pairs,shuffle,free};
+
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

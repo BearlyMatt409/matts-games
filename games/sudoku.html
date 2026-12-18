@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sudoku</title>
+<meta name="claude:search" content="Sudoku number puzzle: fill the 9 by 9 grid so every row, column and box has the numbers 1 to 9. Three difficulty levels.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:12px 16px;font-weight:700;min-height:24px}
+
+.sgrid{display:grid;grid-template-columns:repeat(9,1fr);max-width:min(100%,560px);margin:0 auto;background:#3a2516;border:4px solid #3a2516;border-radius:12px;overflow:hidden;gap:1px}
+.sq{aspect-ratio:1;border:0;padding:0;background:#fffaf0;font:700 clamp(18px,4.6vw,32px) Fredoka,Nunito,sans-serif;color:#2f6ee0;cursor:pointer;position:relative;display:grid;place-items:center}
+.sq.given{color:#2a1c12;font-weight:900;background:#f3e6cc}
+.sq{box-sizing:border-box}.sq.c2,.sq.c5{border-right:3px solid #3a2516}.sq.r2,.sq.r5{border-bottom:3px solid #3a2516}
+.sq.peer{background:#f7ecd6}.sq.given.peer{background:#ecdcbd}
+.sq.same{background:#ffe2a8!important}
+.sq.sel{background:#ffd06b!important;box-shadow:inset 0 0 0 3px #b9781f}
+.sq.bad{color:#d9472b!important;background:#ffd9cf!important}
+.notes{position:absolute;inset:2px;display:grid;grid-template-columns:repeat(3,1fr);font:700 clamp(8px,1.5vw,12px) Nunito,sans-serif;color:#7a6650}
+.notes i{font-style:normal;display:grid;place-items:center}
+.pad{display:grid;grid-template-columns:repeat(9,1fr);gap:6px;max-width:min(100%,560px);margin:14px auto 0}
+.pad button{aspect-ratio:1;font:800 clamp(18px,4vw,28px) Fredoka,Nunito,sans-serif;border:0;border-radius:10px;background:linear-gradient(#fff6e2,#ecd9b4);color:#3a2516;cursor:pointer;box-shadow:0 3px 0 #0003;position:relative}
+.pad button small{position:absolute;bottom:2px;right:5px;font-size:11px;color:#7a6650}
+.pad button.done{opacity:.35}
+.acts{display:flex;gap:8px;justify-content:center;margin:10px auto 0;flex-wrap:wrap}
+.acts [aria-pressed=true]{background:linear-gradient(#ffd88a,#eaa94a)!important;color:#3a2516!important}
+.bar{display:flex;gap:18px;justify-content:center;margin:0 0 12px;font-weight:700;color:#efe3d0;font-size:18px}.bar b{color:#ffe2a8}
+
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Sudoku</h1><div class="tools"><div class="seg" id="lim" role="group" aria-label="Mistake limit"><button data-l="3">3 mistakes</button><button data-l="none">Unlimited</button></div><div class="seg" id="level" role="group" aria-label="Difficulty"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Fill every row, every column and every 3 by 3 box with the numbers 1 to 9, each once.</p>
+
+<div id="avbar"></div>
+<div class="bar"><span>Mistakes: <b id="mis">0</b><span id="ofl"> of 3</span></span><span>Time: <b id="tm">0:00</b></span></div>
+<div class="sgrid" id="grid" role="grid" aria-label="Number puzzle"></div>
+<div class="pad" id="pad"></div>
+<div class="acts"><button class="btn alt" id="notes" aria-pressed="false">Pencil notes: off</button><button class="btn alt" id="erase">Erase</button></div>
+<div class="say" id="say" style="margin-top:14px"></div>
+<p class="guess">My guesses, please check: Easy starts with about 40 numbers filled in, Medium about 32 and Hard about 26. Every puzzle has exactly one answer. A wrong number turns red and counts as a mistake. With the 3 mistakes setting, a third mistake loses the puzzle. Unlimited lets you keep going.</p>
+</div>
+<script src="level.js"></script><script src="cover.js"></script><script src="avatar.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+const GIVENS={easy:40,medium:32,hard:26};
+let G,sel=-1,noteMode=false,lim='3';try{lim=localStorage.getItem('mg-sud-lim')||'3'}catch(e){}
+const LV=window.Level('sudoku',$('#level'),()=>restart());
+const rc=i=>[Math.floor(i/9),i%9],box=i=>{const [r,c]=rc(i);return Math.floor(r/3)*3+Math.floor(c/3)};
+const PEERS=[...Array(81)].map((_,i)=>{const [r,c]=rc(i),b=box(i);return [...Array(81).keys()].filter(j=>j!==i&&(rc(j)[0]===r||rc(j)[1]===c||box(j)===b))});
+const okAt=(g,i,v)=>PEERS[i].every(j=>g[j]!==v);
+const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function fill(g){const i=g.indexOf(0);if(i<0)return true;for(const v of shuf([1,2,3,4,5,6,7,8,9]))if(okAt(g,i,v)){g[i]=v;if(fill(g))return true;g[i]=0}return false}
+function count(g,lim){let best=-1,bc=10;for(let i=0;i<81;i++)if(!g[i]){let n=0;for(let v=1;v<=9;v++)if(okAt(g,i,v))n++;if(n<bc){bc=n;best=i;if(n<2)break}}
+ if(best<0)return 1;let t=0;for(let v=1;v<=9&&t<lim;v++)if(okAt(g,best,v)){g[best]=v;t+=count(g,lim-t);g[best]=0}return t}
+function make(target){const sol=Array(81).fill(0);fill(sol);const p=sol.slice();let n=81;
+ for(const i of shuf([...Array(81).keys()])){if(n<=target)break;const k=p[i];p[i]=0;if(count(p.slice(),2)!==1)p[i]=k;else n--}
+ return{sol,p}}
+function restart(){const {sol,p}=make(GIVENS[LV.get()]);G={sol,given:p.map(v=>v>0),v:p.slice(),notes:[...Array(81)].map(()=>new Set()),mis:0,t0:Date.now(),over:false,say:'Tap a square, then tap a number.'};sel=-1;draw()}
+const clock=()=>{const s=Math.floor(((G.end||Date.now())-G.t0)/1000);return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`};
+function put(v){if(G.over||sel<0||G.given[sel])return;
+ if(noteMode){if(G.v[sel])return;const n=G.notes[sel];n.has(v)?n.delete(v):n.add(v);draw();return}
+ if(G.v[sel]===v)return;G.v[sel]=v;G.notes[sel].clear();
+ if(v!==G.sol[sel]){G.mis++;
+  if(lim==='3'&&G.mis>=3){G.over=true;G.lost=true;G.end=Date.now();G.say=`${v} doesn't fit there. That's 3 mistakes, so this puzzle is over. Better luck next time!`;draw();return}
+  G.say=lim==='3'?`${v} doesn't fit there. That's mistake ${G.mis} of 3. It stays red until you change it.`:`${v} doesn't fit there. It stays red until you change it.`}
+ else{PEERS[sel].forEach(j=>G.notes[j].delete(v));G.say=''}
+ if(G.v.every((x,i)=>x===G.sol[i])){G.over=true;G.end=Date.now();G.say=`You win! Puzzle solved in ${clock()} with ${G.mis} mistake${G.mis===1?'':'s'}.`}
+ draw()}
+function erase(){if(G.over||sel<0||G.given[sel])return;G.v[sel]=0;G.notes[sel].clear();draw()}
+function AV(){Av.sync($('#avbar'),[{name:'You'}],-1,G.over?(G.lost?[-1]:[0]):null)}
+function draw(){AV();const sv=sel>=0?G.v[sel]:0;
+ $('#grid').innerHTML=G.v.map((v,i)=>{const [r,c]=rc(i);let cl=`sq r${r} c${c}`;if(G.given[i])cl+=' given';if(i===sel)cl+=' sel';else if(sv&&v===sv)cl+=' same';else if(sel>=0&&PEERS[sel].includes(i))cl+=' peer';if(v&&v!==G.sol[i])cl+=' bad';
+  const inner=v?v:G.notes[i].size?`<span class="notes">${[1,2,3,4,5,6,7,8,9].map(n=>`<i>${G.notes[i].has(n)?n:''}</i>`).join('')}</span>`:'';
+  return `<button class="${cl}" data-i="${i}" aria-label="Row ${r+1} column ${c+1}: ${v||'empty'}">${inner}</button>`}).join('');
+ $$('.sq').forEach(b=>b.onclick=()=>{sel=+b.dataset.i;draw()});
+ const used=n=>G.v.filter((x,i)=>x===n&&x===G.sol[i]).length;
+ $('#pad').innerHTML=[1,2,3,4,5,6,7,8,9].map(n=>`<button data-n="${n}" class="${used(n)===9?'done':''}" aria-label="${n}">${n}<small>${9-used(n)}</small></button>`).join('');
+ $$('#pad button').forEach(b=>b.onclick=()=>put(+b.dataset.n));
+ $('#notes').setAttribute('aria-pressed',noteMode);$('#notes').textContent='Pencil notes: '+(noteMode?'on':'off');
+ $('#mis').textContent=G.mis;$('#ofl').textContent=lim==='3'?' of 3':'';$$('#lim button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===lim));$('#tm').textContent=clock();
+ $('#say').textContent=G.say||(noteMode?'Pencil notes are on: numbers go in small, as reminders.':'Tap a square, then tap a number.')}
+$$('#lim button').forEach(b=>b.onclick=()=>{if(b.dataset.l===lim)return;lim=b.dataset.l;try{localStorage.setItem('mg-sud-lim',lim)}catch(e){}restart()});
+$('#notes').onclick=()=>{noteMode=!noteMode;draw()};$('#erase').onclick=erase;$('#newg').onclick=restart;
+document.addEventListener('keydown',e=>{if(/^[1-9]$/.test(e.key))put(+e.key);else if(e.key==='Backspace'||e.key==='Delete'||e.key==='0')erase();
+ else if(sel>=0&&e.key.startsWith('Arrow')){const d={ArrowUp:-9,ArrowDown:9,ArrowLeft:-1,ArrowRight:1}[e.key];const n=sel+d;if(n>=0&&n<81){sel=n;draw();e.preventDefault()}}});
+setInterval(()=>{if(G&&!G.over){const e=$('#tm');if(e)e.textContent=clock()}},1000);
+restart();window.__state=()=>G;window.__sud={put,sel:i=>{sel=i},count};
+
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

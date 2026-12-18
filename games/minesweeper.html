@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minesweeper</title>
+<meta name="claude:search" content="Minesweeper puzzle: dig squares, use the numbers to work out where the hidden mines are, and flag them. Three sizes.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:12px 16px;font-weight:700;min-height:24px}
+
+.bar{display:flex;gap:18px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:0 0 12px;font-weight:700}
+.bar .stat{color:#efe3d0;font-size:18px}.bar .stat b{color:#ffe2a8;font-size:22px}
+.board{display:grid;gap:3px;margin:0 auto;padding:12px;background:#4f7a5a;border-radius:16px;box-shadow:inset 0 0 0 4px #0002;touch-action:manipulation}
+.cell{aspect-ratio:1;border:0;border-radius:6px;padding:0;font:900 clamp(13px,2.6vw,22px) Fredoka,Nunito,sans-serif;cursor:pointer;background:linear-gradient(#e9d7b5,#d6be93);box-shadow:inset 0 -3px 0 #0002,inset 0 2px 0 #fff6;color:#3a2516;display:grid;place-items:center;user-select:none;-webkit-user-select:none}
+.cell.open{background:#f6ecd8;box-shadow:inset 0 0 0 1px #0001;cursor:default}
+.cell.flag::after{content:"";width:55%;height:60%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 22'%3E%3Cpath d='M4 2v19' stroke='%233a2516' stroke-width='2.4' stroke-linecap='round'/%3E%3Cpath d='M5 2l12 5-12 5z' fill='%23d9472b'/%3E%3C/svg%3E") center/contain no-repeat}
+.cell.mine{background:#f6ecd8}.cell.mine::after{content:"";width:58%;height:58%;border-radius:50%;background:radial-gradient(circle at 35% 35%,#777,#111 60%);box-shadow:0 0 0 3px #1113}
+.cell.boom{background:#ff8a6b}
+.cell.wrong{background:#f3c9b8}
+.n1{color:#2f6ee0}.n2{color:#2f8a4a}.n3{color:#d9472b}.n4{color:#5a3aa8}.n5{color:#9a3412}.n6{color:#0e7490}.n7{color:#111}.n8{color:#666}
+.fm[aria-pressed=true]{background:linear-gradient(#ffd88a,#eaa94a)!important;color:#3a2516!important}
+
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Minesweeper</h1><div class="tools"><div class="seg" id="level" role="group" aria-label="Board size"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Clear every square that has no mine. Each number tells you how many mines touch that square. Flag the mines you find.</p>
+
+<div id="avbar"></div>
+<div class="bar"><span class="stat">Mines left: <b id="left">0</b></span><span class="stat">Time: <b id="tm">0:00</b></span><button class="btn alt fm" id="fm" aria-pressed="false">Flag mode: off</button></div>
+<div class="board" id="board"></div>
+<div class="say" id="say" style="margin-top:14px"></div>
+<p class="guess">My guesses, please check: Easy is 9 by 9 with 10 mines, Medium 12 by 12 with 24, and Hard 16 by 16 with 40. Your first tap is always safe. Tapping a number whose mines are all flagged opens the squares around it.</p>
+</div>
+<script src="level.js"></script><script src="cover.js"></script><script src="avatar.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+const SIZES={easy:[9,9,10],medium:[12,12,24],hard:[16,16,40]};
+let G,flagMode=false;
+const LV=window.Level('mines',$('#level'),()=>restart());
+function restart(){const [w,h,m]=SIZES[LV.get()];G={w,h,m,mine:[],open:Array(w*h).fill(false),flag:Array(w*h).fill(false),cnt:[],started:false,over:false,won:false,t0:0,boom:-1};
+ G.say='Tap any square to start. Your first tap is always safe.';draw()}
+const nb=(i)=>{const x=i%G.w,y=Math.floor(i/G.w),o=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<G.w&&Y<G.h)o.push(Y*G.w+X)}return o};
+function lay(safe){const N=G.w*G.h,ban=new Set([safe,...nb(safe)]);const spots=[];for(let i=0;i<N;i++)if(!ban.has(i))spots.push(i);
+ for(let i=spots.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[spots[i],spots[j]]=[spots[j],spots[i]]}
+ G.mine=Array(N).fill(false);spots.slice(0,G.m).forEach(i=>G.mine[i]=true);G.cnt=G.mine.map((_,i)=>nb(i).filter(j=>G.mine[j]).length);G.started=true;G.t0=Date.now()}
+function reveal(i){if(G.over||G.flag[i]||G.open[i])return;if(!G.started)lay(i);
+ if(G.mine[i]){G.open[i]=true;G.boom=i;G.over=true;G.say='Boom! You hit a mine. Better luck next time.';draw();return}
+ const st=[i];while(st.length){const k=st.pop();if(G.open[k]||G.flag[k])continue;G.open[k]=true;if(G.cnt[k]===0)nb(k).forEach(j=>{if(!G.open[j]&&!G.mine[j])st.push(j)})}
+ if(G.open.filter((o,k)=>o&&!G.mine[k]).length===G.w*G.h-G.m){G.over=G.won=true;G.flag=G.mine.slice();G.say=`You win! You cleared the field in ${clock()}.`}
+ else G.say='';draw()}
+function chord(i){if(!G.open[i]||!G.cnt[i])return;const n=nb(i);if(n.filter(j=>G.flag[j]).length===G.cnt[i])n.forEach(j=>{if(!G.open[j]&&!G.flag[j])reveal(j)})}
+function flag(i){if(G.over||G.open[i])return;if(!G.started){G.say='Tap a square first to start the game.';draw();return}G.flag[i]=!G.flag[i];G.say='';draw()}
+const clock=()=>{const s=G.started?Math.floor(((G.end||Date.now())-G.t0)/1000):0;return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`};
+function AV(){Av.sync($('#avbar'),[{name:'You'}],-1,G.over?(G.won?[0]:[-1]):null)}
+function draw(){AV();if(G.over&&!G.end&&G.started)G.end=Date.now();
+ const b=$('#board');b.style.gridTemplateColumns=`repeat(${G.w},minmax(0,1fr))`;b.style.maxWidth=`min(100%,${G.w*48+24}px)`;
+ b.innerHTML=G.open.map((o,i)=>{let cls='cell',t='',lab='Hidden square';
+  if(o&&G.mine[i]){cls+=' mine'+(i===G.boom?' boom':'');lab='Mine'}
+  else if(o){cls+=' open';if(G.cnt[i]){t=G.cnt[i];cls+=' n'+t;lab=t+' mines next to it'}else lab='Empty'}
+  else if(G.over&&G.mine[i]&&!G.flag[i]){cls+=' mine';lab='Mine'}
+  else if(G.flag[i]){cls+=' flag'+(G.over&&!G.mine[i]?' wrong':'');lab='Flagged'}
+  return `<button class="${cls}" data-i="${i}" aria-label="${lab}">${t}</button>`}).join('');
+ b.querySelectorAll('.cell').forEach(c=>{const i=+c.dataset.i;let lp=null,longed=false;
+  c.onclick=()=>{if(longed){longed=false;return}if(G.open[i])chord(i);else if(flagMode)flag(i);else reveal(i)};
+  c.oncontextmenu=e=>{e.preventDefault();flag(i)};
+  c.onpointerdown=e=>{if(e.pointerType==='mouse')return;lp=setTimeout(()=>{longed=true;flag(i)},450)};
+  c.onpointerup=c.onpointerleave=()=>clearTimeout(lp)});
+ $('#left').textContent=G.m-G.flag.filter(Boolean).length;$('#tm').textContent=clock();
+ $('#fm').setAttribute('aria-pressed',flagMode);$('#fm').textContent='Flag mode: '+(flagMode?'on':'off');
+ $('#say').textContent=G.say||(flagMode?'Flag mode is on: taps place flags.':'Tap to dig. Press and hold, right-click, or use Flag mode to place a flag.');}
+$('#fm').onclick=()=>{flagMode=!flagMode;draw()};
+$('#newg').onclick=restart;
+setInterval(()=>{if(G&&G.started&&!G.over){const e=$('#tm');if(e)e.textContent=clock()}},1000);
+restart();window.__state=()=>G;window.__mines={reveal,flag,chord};
+
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

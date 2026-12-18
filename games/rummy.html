@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rummy</title>
+<meta name="claude:search" content="Rummy card game for 2 to 4 players: draw, make sets and runs, lay off on the table and be first to empty your hand. First to 100 points wins.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:12px 16px;font-weight:700;min-height:24px}
+
+.felt{--cw:min(calc((100vw - 60px)/9),74px);display:flex;flex-direction:column;gap:14px}
+.opps{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.opp{background:#ffffff14;border-radius:12px;padding:6px 12px;font-weight:800;color:#efe3d0}
+.opp.now{outline:3px solid #f2bf5e}
+.piles{display:flex;gap:18px;justify-content:center;align-items:flex-end}
+.piles .lab{display:block;text-align:center;font-weight:800;color:#cdd8d2;font-size:13px;margin-top:4px}
+.piles .c.ok,.piles .slot.ok{cursor:pointer;box-shadow:0 0 0 3px #f2bf5e,0 0 16px #f2bf5eaa!important}
+.melds{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;min-height:calc(var(--cw)*.9)}
+.meld{display:flex;padding:4px;border-radius:10px;background:#00000018;--cw:min(calc((100vw - 60px)/13),52px)}
+.meld .c+.c{margin-left:calc(var(--cw)*-.55)}
+.meld.ok{cursor:pointer;box-shadow:0 0 0 3px #f2bf5e}
+.hand{display:flex;justify-content:center;flex-wrap:wrap;row-gap:8px}
+.hand .c{margin-right:calc(var(--cw)*-.3);cursor:pointer}
+.hand .c:last-child{margin-right:0}
+.hand .c.pick{transform:translateY(-12px);box-shadow:0 0 0 3px #f2bf5e!important}
+.zone h2{margin:0 0 8px;font-size:15px;color:#cdd8d2;text-align:center}
+.acts{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:6px}
+.sc{width:100%;border-collapse:collapse;margin-top:12px;background:#fffaf0;color:#2a1c12;border-radius:12px;overflow:hidden;font-weight:700}
+.sc th,.sc td{padding:6px 8px;text-align:center;border-bottom:1px solid #e6d5b5}.sc th{background:#ecdcbd}
+
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Rummy</h1><div class="tools"><div class="seg" id="level" role="group" aria-label="Computer difficulty"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Draw a card, lay down sets (3 or 4 of a rank) and runs (3 or more in a row of one suit), then discard. Empty your hand to win the round.</p>
+<div id="seats"></div>
+<div id="avbar"></div>
+<div class="felt">
+<div class="opps" id="opps"></div>
+<div class="piles" id="piles"></div>
+<div class="zone"><h2>Melds on the table</h2><div class="melds" id="melds"></div></div>
+<div class="zone"><h2 id="handH">Your hand</h2><div class="hand" id="hand"></div><div class="acts" id="acts"></div></div>
+</div>
+<div class="say" id="say" style="margin-top:14px"></div>
+<table class="sc" id="sc"></table>
+<p class="guess">My guesses, please check: 2 players get 10 cards each and 3 or 4 players get 7. Aces are low only. The player who goes out scores the cards left in everyone else's hands (picture cards 10, aces 1). First to 100 wins. You go out by melding or discarding your last card. You can't throw back the card you just took from the discard pile.</p>
+</div>
+<script src="cards.js"></script><script src="level.js"></script><script src="cover.js"></script><script src="seats.js"></script><script src="avatar.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+const K=window.CARDS;let G,busy=false,picks=[],sortBy='suit';
+const later=(f,t)=>{const g=G;setTimeout(()=>{if(G===g)f()},t)};
+const SE=window.Seats('rummy',$('#seats'),()=>restart());
+const LV=window.Level('rummy',$('#level'),()=>restart());
+const key=c=>c.s+c.r,val=c=>c.r>10?10:c.r,ORD={s:0,h:1,c:2,d:3};
+const humans=()=>G.P.filter(p=>!p.cpu).length,nm=i=>G.P[i].name,you=i=>nm(i)==='You';
+const srt=h=>sortBy==='suit'?h.sort((a,b)=>ORD[a.s]-ORD[b.s]||a.r-b.r):h.sort((a,b)=>a.r-b.r||ORD[a.s]-ORD[b.s]);
+function isSet(cs){return cs.length>=3&&cs.length<=4&&cs.every(c=>c.r===cs[0].r)}
+function isRun(cs){if(cs.length<3||!cs.every(c=>c.s===cs[0].s))return false;const r=cs.map(c=>c.r).sort((a,b)=>a-b);return r.every((x,k)=>!k||x===r[k-1]+1)}
+const valid=cs=>isSet(cs)||isRun(cs);
+const fitsOn=(c,m)=>valid([...m,c]);
+function fresh(P){return{P,tot:P.map(()=>0),hist:[],dealer:0,view:P.findIndex(p=>!p.cpu)}}
+function deal(){const d=K.deck(),n=G.P.length===2?10:7;G.H=G.P.map((_,i)=>srt(d.splice(0,n)));G.disc=[d.pop()];G.stock=d;G.M=[];
+ G.turn=(G.dealer+1)%G.P.length;G.phase='draw';G.over=false;G.handOver=false;G.took=null;G.say='';giveTurn('')}
+function giveTurn(msg){picks=[];const i=G.turn;G.phase='draw';G.took=null;if(msg)G.say=msg;
+ if(G.P[i].cpu){if(humans()===1)G.view=G.P.findIndex(p=>!p.cpu);draw();later(()=>cpuTurn(i),1000);return}
+ if(humans()>1&&G.view!==i){G.view=-1;draw();Cover.show(`Pass to ${nm(i)}`,G.say,`I'm ${nm(i)}`,()=>{G.view=i;draw()});return}
+ G.view=i;draw()}
+function refill(){if(G.stock.length)return;const top=G.disc.pop();G.stock=K.shuffle(G.disc);G.disc=[top];G.say+=' The discard pile is shuffled into a new stock.'}
+function drawFrom(i,src){refill();const c=src==='disc'?G.disc.pop():G.stock.pop();if(src==='disc')G.took=key(c);G.H[i].push(c);srt(G.H[i]);G.phase='play';return c}
+function meld(i,cs){if(!valid(cs))return false;G.H[i]=G.H[i].filter(c=>!cs.some(x=>key(x)===key(c)));G.M.push(sortM(cs));return true}
+const sortM=m=>isSet(m)?m.sort((a,b)=>ORD[a.s]-ORD[b.s]):m.sort((a,b)=>a.r-b.r);
+function layoff(i,c,mi){if(!fitsOn(c,G.M[mi]))return false;G.H[i]=G.H[i].filter(x=>key(x)!==key(c));G.M[mi].push(c);sortM(G.M[mi]);return true}
+function discard(i,c){G.H[i]=G.H[i].filter(x=>key(x)!==key(c));G.disc.push(c);const m=`${nm(i)} ${you(i)?'discard':'discards'} the ${K.name(c)}.`;
+ if(!G.H[i].length)return goOut(i,m);G.turn=(i+1)%G.P.length;giveTurn(m)}
+function goOut(i,m){const pts=G.H.reduce((a,h)=>a+h.reduce((s,c)=>s+val(c),0),0);const add=G.P.map((_,k)=>k===i?pts:0);G.tot[i]+=pts;G.hist.push(add);G.handOver=true;G.phase='done';G.dealer=(G.dealer+1)%G.P.length;
+ G.say=`${m?m+' ':''}${nm(i)} ${you(i)?'go':'goes'} out and ${you(i)?'score':'scores'} ${pts} from the cards left in other hands.`;
+ if(G.tot.some(t=>t>=100)){const mx=Math.max(...G.tot);G.win=G.tot.map((t,k)=>t===mx?k:-1).filter(k=>k>=0);G.over=true;
+  G.say+=' '+(G.win.length>1?`It's a tie between ${G.win.map(nm).join(' and ')}!`:you(G.win[0])?`You win the game with ${mx}!`:G.P[G.win[0]].cpu&&humans()===1?`${nm(G.win[0])} wins with ${mx}. Better luck next time.`:`${nm(G.win[0])} wins the game with ${mx}!`)}
+ if(humans()>1)G.view=-1;draw()}
+// computer
+function findMelds(h){const out=[];let rest=h.slice();
+ const bySuit={};rest.forEach(c=>(bySuit[c.s]=bySuit[c.s]||[]).push(c));
+ for(const s in bySuit){const cs=bySuit[s].sort((a,b)=>a.r-b.r);let run=[cs[0]];for(let k=1;k<=cs.length;k++){if(k<cs.length&&cs[k].r===run[run.length-1].r+1)run.push(cs[k]);else{if(run.length>=3)out.push(run);run=cs[k]?[cs[k]]:[]}}}
+ rest=rest.filter(c=>!out.flat().some(x=>key(x)===key(c)));const byR={};rest.forEach(c=>(byR[c.r]=byR[c.r]||[]).push(c));
+ for(const r in byR)if(byR[r].length>=3)out.push(byR[r]);return out}
+function useful(h,c){const o=h.filter(x=>key(x)!==key(c));return o.some(x=>x.r===c.r)||o.some(x=>x.s===c.s&&Math.abs(x.r-c.r)<=(LV.get()==='hard'?2:1))}
+function cpuTurn(i){const lvl=LV.get(),top=G.disc[G.disc.length-1];
+ const want=top&&(findMelds([...G.H[i],top]).flat().some(c=>key(c)===key(top))||G.M.some(m=>fitsOn(top,m))||(lvl!=='easy'&&useful([...G.H[i],top],top)&&val(top)<=6));
+ const src=want&&(lvl!=='easy'||Math.random()<0.6)?'disc':'stock';const c=drawFrom(i,src);
+ G.say=src==='disc'?`${nm(i)} takes the ${K.name(c)} from the discard pile.`:`${nm(i)} draws from the stock.`;draw();
+ later(()=>{let msg=[];if(lvl!=='easy'||Math.random()<0.7){for(const m of findMelds(G.H[i])){meld(i,m);msg.push(`melds ${m.map(K.name).join(', ')}`)}}
+  let lo=true;while(lo&&G.H[i].length>1){lo=false;for(const c of G.H[i]){const mi=G.M.findIndex(m=>fitsOn(c,m));if(mi>=0){layoff(i,c,mi);msg.push(`lays off the ${K.name(c)}`);lo=true;break}}}
+  if(!G.H[i].length){draw();return goOut(i,`${nm(i)} ${msg.join(' and ')}.`)}
+  if(msg.length){G.say=`${nm(i)} ${msg.join(', then ')}.`;draw()}
+  later(()=>{const h=G.H[i];let opts=h.filter(c=>key(c)!==G.took);if(!opts.length)opts=h;
+   let d;if(lvl==='easy')d=opts[Math.floor(Math.random()*opts.length)];
+   else{const sc=c=>val(c)-(useful(h,c)?8:0)-(lvl==='hard'&&G.M.some(m=>fitsOn(c,m))?-5:0);d=opts.reduce((a,b)=>sc(b)>sc(a)?b:a)}
+   discard(i,d)},msg.length?1400:600)},1200)}
+// human actions
+const me=()=>G.H[G.view],picked=()=>me().filter(c=>picks.includes(key(c)));
+function act(a,arg){const i=G.view;if(i!==G.turn||busy)return;
+ if(a==='draw'&&G.phase==='draw'){const c=drawFrom(i,arg);G.say=arg==='disc'?`You took the ${K.name(c)}. Now meld, lay off, then discard one card.`:`You drew the ${K.name(c)}. Now meld, lay off, then discard one card.`;if(humans()>1)G.say=G.say.replace('You',nm(i));picks=[key(c)];draw();return}
+ if(G.phase!=='play')return;const cs=picked();
+ if(a==='meld'){  if(meld(i,cs)){G.say=`Melded ${cs.map(K.name).join(', ')}.`;picks=[];if(!G.H[i].length)return goOut(i,'')}else G.say='Those cards are not a meld. A meld is 3 or 4 of the same rank, or 3 or more in a row of one suit.';return draw()}
+ if(a==='lay'){if(cs.length!==1){G.say='Pick one card, then tap the meld to add it to.';return draw()}  if(layoff(i,cs[0],arg)){G.say=`Added the ${K.name(cs[0])} to a meld.`;picks=[];if(!G.H[i].length)return goOut(i,'')}else G.say="That card doesn't fit that meld.";return draw()}
+ if(a==='disc'){if(cs.length!==1){G.say='Pick exactly one card to discard.';return draw()}
+  if(key(cs[0])===G.took&&G.H[i].length>1){G.say="You can't throw back the card you just took from the discard pile.";return draw()}picks=[];discard(i,cs[0])}}
+function AV(){Av.sync($('#avbar'),G.P,G.handOver?-1:G.turn,G.over?G.win:null)}
+function draw(){AV();const v=G.view,mine=v>=0&&G.turn===v&&!G.P[v].cpu&&!Cover.on()&&!G.handOver;
+ $('#opps').innerHTML=G.P.map((p,k)=>k===v?'':`<span class="opp ${k===G.turn&&!G.handOver?'now':''}">${nm(k)}: ${G.H[k].length} cards</span>`).join('');
+ const top=G.disc[G.disc.length-1],dr=mine&&G.phase==='draw';
+ $('#piles').innerHTML=`<div>${G.stock.length?K.html(null,{btn:1,back:1,cls:dr?'ok':'',attrs:'data-p="stock" aria-label="Draw from the stock"'}):`<button class="slot ${dr?'ok':''}" data-p="stock" aria-label="Turn over the discard pile">↻</button>`}<span class="lab">Stock (${G.stock.length})</span></div><div>${top?K.html(top,{btn:1,cls:dr?'ok':'',attrs:'data-p="disc"'}):'<div class="slot"></div>'}<span class="lab">Discard</span></div>`;
+ $$('#piles [data-p]').forEach(b=>b.onclick=()=>{if(dr&&(b.dataset.p==='stock'||top))act('draw',b.dataset.p==='disc'?'disc':'stock')});
+ const one=mine&&G.phase==='play'&&picked().length===1;
+ $('#melds').innerHTML=G.M.length?G.M.map((m,k)=>`<div class="meld ${one&&fitsOn(picked()[0],m)?'ok':''}" data-m="${k}">${m.map(c=>K.html(c,{})).join('')}</div>`).join(''):'<span style="color:#cdd8d2">None yet</span>';
+ $$('#melds .meld').forEach(b=>b.onclick=()=>act('lay',+b.dataset.m));
+ $('#handH').textContent=v<0?'Hand hidden':humans()>1?`${nm(v)}'s hand`:'Your hand';
+ $('#hand').innerHTML=v<0?'':me().map(c=>K.html(c,{btn:1,cls:picks.includes(key(c))?'pick':'',attrs:`data-k="${key(c)}"`})).join('');
+ $$('#hand [data-k]').forEach(b=>b.onclick=()=>{if(!mine||G.phase!=='play')return;const k=b.dataset.k;picks=picks.includes(k)?picks.filter(x=>x!==k):[...picks,k];draw()});
+ $('#acts').innerHTML=(mine&&G.phase==='play'?`<button class="btn" id="aM">Meld picked cards</button><button class="btn" id="aD">Discard picked card</button>`:'')+(v>=0?`<button class="btn alt" id="aS">Sort by ${sortBy==='suit'?'rank':'suit'}</button>`:'')+(G.handOver&&!G.over?`<button class="btn" id="aN">Next hand</button>`:'');
+ if($('#aM'))$('#aM').onclick=()=>act('meld');if($('#aD'))$('#aD').onclick=()=>act('disc');
+ if($('#aS'))$('#aS').onclick=()=>{sortBy=sortBy==='suit'?'rank':'suit';G.H.forEach(srt);draw()};if($('#aN'))$('#aN').onclick=deal;
+ let s=G.say;if(mine&&G.phase==='draw')s=(s?s+' ':'')+`${humans()>1?nm(v)+', your':'Your'} turn. Tap the stock or the discard pile to draw.`;
+ else if(!G.handOver&&G.P[G.turn].cpu&&!/thinking|takes|draws|melds|lays/.test(s))s=(s?s+' ':'')+`${nm(G.turn)} is thinking...`;
+ $('#say').textContent=s;
+ $('#sc').innerHTML=`<tr><th>Hand</th>${G.P.map((_,k)=>`<th>${nm(k)}</th>`).join('')}</tr>`+G.hist.map((h,n)=>`<tr><td>${n+1}</td>${h.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')+`<tr><th>Total</th>${G.tot.map(t=>`<th>${t}</th>`).join('')}</tr>`}
+function restart(){busy=false;picks=[];Cover.hide();G=fresh(SE.get());deal()}
+$('#newg').onclick=restart;
+restart();window.__state=()=>G;window.__r={act,valid};
+
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

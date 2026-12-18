@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Picture Slide</title>
+<meta name="claude:search" content="Picture Slide: a sliding tile puzzle. Slide the tiles around to put a picture back together: Matthew and Dino, taco night, or a couch nap. 3 by 3, 4 by 4 or 5 by 5.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:12px 16px;font-weight:700;min-height:24px}
+
+.sl{position:relative;width:min(100%,520px);aspect-ratio:1;margin:0 auto;background:#3a2516;border-radius:16px;padding:6px;box-sizing:border-box;box-shadow:0 8px 0 #0004,0 14px 30px #0005}
+.sl .in{position:relative;width:100%;height:100%}
+.tl{position:absolute;border:0;padding:0;border-radius:8px;background-image:var(--pic);cursor:pointer;box-shadow:inset 0 0 0 2px #fff6,0 2px 4px #0006}
+html:not([data-motion=off]) .tl{transition:left .15s,top .15s}
+.tl b{position:absolute;left:5px;top:4px;font:800 clamp(12px,2.6vw,18px) Fredoka,Nunito,sans-serif;color:#fff;background:#3a2516cc;border-radius:999px;padding:0 7px;line-height:1.5}
+.tl.home{box-shadow:inset 0 0 0 2px #fff9,0 2px 4px #0006}
+.pics{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:0 0 12px}.pics button{border:0;padding:0;border-radius:12px;overflow:hidden;width:72px;height:72px;cursor:pointer;box-shadow:0 3px 8px #0005;opacity:.75}.pics button img{width:100%;height:100%;display:block}.pics button[aria-pressed=true]{opacity:1;outline:4px solid #f2bf5e;outline-offset:2px}
+.peek{display:block;width:min(100%,180px);border-radius:12px;margin:0 auto;box-shadow:0 4px 10px #0005}
+.side{display:flex;gap:16px;justify-content:center;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+.stats{display:flex;gap:16px;font-weight:700;color:#efe3d0;font-size:18px}.stats b{color:#ffe2a8}
+.acts [aria-pressed=true]{background:linear-gradient(#ffd88a,#eaa94a)!important;color:#3a2516!important}
+.sl.won .tl{border-radius:0;box-shadow:none}
+
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Picture Slide</h1><div class="tools"><div class="seg" id="level" role="group" aria-label="Puzzle size"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Pick a picture, then slide the tiles into the gap until it is whole again.</p>
+
+<div id="avbar"></div>
+<div class="pics" id="pics" role="group" aria-label="Choose a picture"></div>
+<div class="side"><div class="stats"><span>Moves <b id="mv">0</b></span><span>Time <b id="tm">0:00</b></span></div><div class="acts"><button class="btn alt" id="nums" aria-pressed="true">Numbers: on</button> <button class="btn alt" id="peekB">Peek at the picture</button></div></div>
+<div class="sl" id="sl"><div class="in" id="board"></div></div>
+<div id="peek" hidden style="margin-top:12px"><img class="peek" id="peekImg" src="slide.webp" alt="The finished picture"></div>
+<div class="say" id="say" style="margin-top:14px"></div>
+<p class="guess">My guesses, please check: Easy is 3 by 3, Medium 4 by 4 and Hard 5 by 5. Tiles show numbers to help, and you can turn them off. Every shuffle can be solved. Picking a different picture starts a new puzzle.</p>
+</div>
+<script src="level.js"></script><script src="cover.js"></script><script src="avatar.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+const SIZES={easy:3,medium:4,hard:5},PICS=[['slide.webp','Matthew and Dino'],['slide-tacos.webp','Taco night'],['slide-nap.webp','Couch nap']];let pic=0;try{pic=Math.min(PICS.length-1,+localStorage.getItem('mg-slide-pic')||0)}catch(e){}
+let G,nums=true;try{nums=localStorage.getItem('mg-slide-nums')!=='off'}catch(e){}
+const LV=window.Level('slide',$('#level'),()=>restart());
+function restart(){const n=SIZES[LV.get()];const t=[...Array(n*n).keys()];let gap=n*n-1,last=-1;
+ for(let k=0;k<n*n*40;k++){const opts=nbr(gap,n).filter(x=>x!==last);const p=opts[Math.floor(Math.random()*opts.length)];[t[gap],t[p]]=[t[p],t[gap]];last=gap;gap=p}
+ if(t.every((v,i)=>v===i))return restart();
+ G={n,t,moves:0,t0:0,won:false,say:'Tap a tile next to the gap to slide it. Put the picture back together.'};draw()}
+function nbr(i,n){const x=i%n,y=Math.floor(i/n),o=[];if(x>0)o.push(i-1);if(x<n-1)o.push(i+1);if(y>0)o.push(i-n);if(y<n-1)o.push(i+n);return o}
+function tap(i){if(G.won)return;const n=G.n,gap=G.t.indexOf(n*n-1),gx=gap%n,gy=Math.floor(gap/n),x=i%n,y=Math.floor(i/n);
+ if(x!==gx&&y!==gy)return;if(i===gap)return;if(!G.t0)G.t0=Date.now();
+ const step=x===gx?(y<gy?-n:n):(x<gx?-1:1);let g=gap;while(g!==i){const nx=g+step;[G.t[g],G.t[nx]]=[G.t[nx],G.t[g]];g=nx;G.moves++}
+ if(G.t.every((v,k)=>v===k)){G.won=true;G.end=Date.now();G.say=`You win! Picture finished in ${G.moves} moves and ${clock()}.`}else G.say='';draw()}
+const clock=()=>{const s=G.t0?Math.floor(((G.end||Date.now())-G.t0)/1000):0;return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`};
+function AV(){Av.sync($('#avbar'),[{name:'You'}],-1,G.won?[0]:null)}
+function draw(){AV();const n=G.n,sz=100/n;$('#sl').style.setProperty('--pic',`url(${PICS[pic][0]})`);$('#peekImg').src=PICS[pic][0];$('#peekImg').alt='The finished picture: '+PICS[pic][1];
+ $('#pics').innerHTML=PICS.map(([f,l],k)=>`<button data-p="${k}" aria-pressed="${k===pic}" aria-label="${l}" title="${l}"><img src="${f}" alt=""></button>`).join('');$$('#pics button').forEach(b=>b.onclick=()=>{const k=+b.dataset.p;if(k===pic)return;pic=k;try{localStorage.setItem('mg-slide-pic',k)}catch(e){}restart()});
+$('#sl').classList.toggle('won',G.won);
+ $('#board').innerHTML=G.t.map((v,i)=>{if(v===n*n-1&&!G.won)return '';const x=i%n,y=Math.floor(i/n),vx=v%n,vy=Math.floor(v/n);
+  return `<button class="tl${v===i?' home':''}" data-v="${v}" data-i="${i}" style="left:calc(${x*sz}% + 2px);top:calc(${y*sz}% + 2px);width:calc(${sz}% - 4px);height:calc(${sz}% - 4px);background-size:${n*100}% ${n*100}%;background-position:${n>1?vx/(n-1)*100:0}% ${n>1?vy/(n-1)*100:0}%${G.won?';left:'+x*sz+'%;top:'+y*sz+'%;width:'+sz+'%;height:'+sz+'%':''}" aria-label="Tile ${v+1}">${nums&&!G.won?`<b>${v+1}</b>`:''}</button>`}).join('');
+ $$('#board .tl').forEach(b=>b.onclick=()=>tap(+b.dataset.i));
+ $('#mv').textContent=G.moves;$('#tm').textContent=clock();
+ $('#nums').setAttribute('aria-pressed',nums);$('#nums').textContent='Numbers: '+(nums?'on':'off');$('#say').textContent=G.say||'Keep going! Tap a tile next to the gap.'}
+$('#nums').onclick=()=>{nums=!nums;try{localStorage.setItem('mg-slide-nums',nums?'on':'off')}catch(e){}draw()};
+$('#peekB').onclick=()=>{const p=$('#peek');p.hidden=!p.hidden;$('#peekB').textContent=p.hidden?'Peek at the picture':'Hide the picture'};
+$('#newg').onclick=restart;
+setInterval(()=>{if(G&&G.t0&&!G.won){const e=$('#tm');if(e)e.textContent=clock()}},1000);
+restart();window.__state=()=>G;window.__sl={tap};
+
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

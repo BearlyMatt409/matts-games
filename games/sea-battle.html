@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fleet Strike</title>
+<meta name="claude:search" content="A sea battle guessing game against the computer. Hide your fleet of five ships on a 10 by 10 grid, then take turns firing at squares to find and sink the enemy fleet first.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.seas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.sea h2{margin:0 0 8px;font-size:17px}
+.sea h2 small{font-weight:400;color:var(--mute);margin-left:6px}
+.grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:2px;background:#0d4f7a;padding:4px;border-radius:12px;aspect-ratio:1}
+.cell{border:0;padding:0;border-radius:4px;background:linear-gradient(160deg,#2d8fd0,#1f74b3);position:relative;cursor:default;aspect-ratio:1}
+.enemy .cell{cursor:pointer}
+.enemy .cell:hover:not(.miss):not(.hit){background:#4aa8e6}
+.cell.ship{background:linear-gradient(160deg,#c9ced6,#8e96a3)}
+.cell.miss::after{content:"";position:absolute;inset:36%;border-radius:50%;background:#ffffffcc}
+.cell.hit{background:linear-gradient(160deg,#ff7a5c,#e2383f)}
+.cell.hit::after{content:"";position:absolute;inset:28%;border-radius:50%;background:#ffd23f}
+.cell.sunk{background:#5b1d22}
+.cell.sunk::after{background:#ff7a5c}
+.cell.last{outline:3px solid var(--yel);outline-offset:-3px}
+.fleet{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:8px;font-size:14px;color:var(--mute)}
+.fleet span{display:flex;align-items:center;gap:4px}
+.fleet i{display:block;height:10px;border-radius:3px;background:#8e96a3}
+.fleet .gone{text-decoration:line-through;opacity:.5}
+.placer{margin-bottom:14px;display:flex;flex-direction:column;gap:10px}
+.ships{display:flex;flex-wrap:wrap;gap:8px}
+.shipb{border:0;border-radius:12px;min-height:46px;padding:6px 12px;background:var(--card);color:var(--ink);font:600 15px Rubik,sans-serif;cursor:pointer;display:flex;align-items:center;gap:8px;box-shadow:inset 0 0 0 1px var(--line)}
+.shipb i{display:block;height:10px;border-radius:3px;background:#8e96a3}
+.shipb[aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--yel);background:#fff3c4;color:#1d1a16}
+.shipb.done{opacity:.55}
+.shipb.done i{background:var(--ok)}
+.placing .mine .cell{cursor:pointer}
+.cell.pv{background:#7fd38f}
+.cell.pvbad{background:#ff9a8f}
+.placing .enemy{opacity:.45;pointer-events:none}
+@media(max-width:700px){.seas{grid-template-columns:minmax(0,1fr)}.mine{order:2}.placing .mine{order:-1}}
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Fleet Strike</h1><div class="tools"><div class="seg" role="group" aria-label="Players" id="modeSeg"><button data-m="cpu">Vs computer</button><button data-m="pvp">Vs a friend</button></div><div class="seg" id="level" role="group" aria-label="Difficulty"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">First place your five ships on your grid. Then take turns firing at enemy waters. Sink all five enemy ships before they sink yours.</p>
+<div id="avbar"></div>
+<div class="placer" id="placer">
+<div class="ships" id="ships"></div>
+<div class="row"><button class="btn alt" id="rot">Rotate: across</button><button class="btn alt" id="rnd">Place for me</button><button class="btn alt" id="clr">Clear</button><button class="btn" id="go">Start battle</button></div>
+</div>
+<div class="status" id="status"></div>
+<div class="seas" id="seas">
+<section class="sea enemy"><h2 id="eH">Enemy waters<small id="eLeft"></small></h2><div class="grid" id="eg"></div><div class="fleet" id="ef"></div></section>
+<section class="sea mine"><h2 id="mH">Your fleet<small id="mLeft"></small></h2><div class="grid" id="mg"></div><div class="fleet" id="mf"></div></section>
+</div>
+<p class="guess">My guesses, please check: with a friend you share one device and pass it between turns; a cover screen hides your ships while you swap. Ships can't overlap but may touch. A hit does not give you another turn.</p>
+</div>
+<script src="level.js"></script>
+<script src="cover.js"></script>
+<script src="avatar.js"></script>
+<script>
+{
+const later=(f,t)=>{const g=G;setTimeout(()=>{if(G===g)f()},t)};
+const $=s=>document.querySelector(s);
+const SHIPS=[['Carrier',5],['Battleship',4],['Cruiser',3],['Submarine',3],['Destroyer',2]];
+let G,busy=false;
+const cellsFor=(at,n,down)=>{const r=Math.floor(at/10),c=at%10;if(down?r+n>10:c+n>10)return null;return Array.from({length:n},(_,i)=>down?at+i*10:at+i)};
+function place(){
+ const own=Array(100).fill(-1);
+ SHIPS.forEach(([,n],k)=>{for(;;){const cs=cellsFor(Math.floor(Math.random()*100),n,Math.random()<.5);if(cs&&cs.every(q=>own[q]<0)){cs.forEach(q=>own[q]=k);break}}});
+ return own;
+}
+const empty=()=>Array(100).fill(-1);
+const fresh=mode=>({mode,phase:'place',pl:0,own:[empty(),mode==='cpu'?place():empty()],shot:[Array(100).fill(0),Array(100).fill(0)],cur:0,over:false,last:[-1,-1],targets:[],pick:0,down:false,msg:'Pick a ship, then tap your grid where it should start. Tap a placed ship to pick it up again.'});
+const pvp=()=>G.mode==='pvp';
+const nameOf=i=>pvp()?`Player ${i+1}`:i===0?'You':'The computer';
+const viewer=()=>G.phase==='place'?G.pl:pvp()?G.cur:0;
+const mine=()=>G.own[G.phase==='place'?G.pl:viewer()];
+const placed=k=>mine().includes(k);
+const sunk=(own,shots,k)=>own.every((v,i)=>v!==k||shots[i]);
+const left=b=>SHIPS.filter((_,k)=>!sunk(G.own[b],G.shot[b],k)).length;
+function cellCls(b,i,show){
+ const own=G.own[b],shots=G.shot[b];let c='cell';if(show&&own[i]>=0)c+=' ship';
+ if(shots[i]){if(own[i]>=0){c+=' hit';if(sunk(own,shots,own[i]))c+=' sunk'}else c+=' miss'}
+ return c;
+}
+function fleet(b){return SHIPS.map(([n,l],k)=>`<span class="${sunk(G.own[b],G.shot[b],k)?'gone':''}"><i style="width:${l*10}px"></i>${n}</span>`).join('')}
+const nm=i=>String.fromCharCode(65+Math.floor(i/10))+(i%10+1);
+function preview(at){
+ document.querySelectorAll('#mg .cell').forEach(e=>e.classList.remove('pv','pvbad'));
+ if(G.phase!=='place'||at<0||G.pick<0)return;
+ const n=SHIPS[G.pick][1],cs=cellsFor(at,n,G.down),ok=cs&&cs.every(q=>mine()[q]<0);
+ const show=cs||Array.from({length:n},(_,i)=>G.down?at+i*10:at+i).filter(q=>q<100&&(G.down||Math.floor(q/10)===Math.floor(at/10)));
+ show.forEach(q=>document.querySelector(`#mg .cell[data-i="${q}"]`)?.classList.add(ok?'pv':'pvbad'));
+}
+function AV(){Av.sync($('#avbar'),[0,1].map(i=>({name:nameOf(i).replace('The computer','Computer'),cpu:!pvp()&&i===1})),G.phase==='battle'?G.cur:-1,G.over?[left(0)?0:1]:null)}
+function draw(){AV();
+ const P=G.phase==='place',v=viewer(),e=1-v;
+ $('#seas').classList.toggle('placing',P);$('#placer').style.display=P?'':'none';
+ $('#ships').innerHTML=SHIPS.map(([n,l],k)=>`<button class="shipb${placed(k)?' done':''}" data-k="${k}" aria-pressed="${G.pick===k}"><i style="width:${l*10}px"></i>${n}</button>`).join('');
+ $('#ships').querySelectorAll('.shipb').forEach(b=>b.onclick=()=>{const k=+b.dataset.k,m=mine();if(placed(k))m.forEach((x,q)=>{if(x===k)m[q]=-1});G.pick=k;draw()});
+ $('#rot').textContent=G.down?'Rotate: down':'Rotate: across';
+ $('#go').disabled=!SHIPS.every((_,k)=>placed(k));
+ $('#go').textContent=pvp()&&G.pl===0?'Done, pass to Player 2':'Start battle';
+ $('#eH').firstChild.textContent=pvp()?`${nameOf(e)}'s waters`:'Enemy waters';
+ $('#mH').firstChild.textContent=pvp()?`${nameOf(v)}'s fleet`:'Your fleet';
+ $('#eg').innerHTML=G.own[e].map((_,i)=>`<button class="${cellCls(e,i,G.over)}${i===G.last[e]?' last':''}" data-i="${i}" aria-label="Enemy ${nm(i)}"></button>`).join('');
+ $('#mg').innerHTML=mine().map((_,i)=>`<${P?'button':'div'} class="${cellCls(P?G.pl:v,i,true)}${!P&&i===G.last[v]?' last':''}" data-i="${i}" ${P?`aria-label="Your square ${nm(i)}"`:''}></${P?'button':'div'}>`).join('');
+ $('#ef').innerHTML=fleet(e);$('#mf').innerHTML=fleet(P?G.pl:v);
+ $('#eLeft').textContent=P?'':`${left(e)} ships left`;$('#mLeft').textContent=P?'':`${left(v)} ships left`;
+ $('#status').textContent=G.msg;
+ $('#modeSeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===G.mode));
+ $('#level').style.display=pvp()?'none':'';
+ document.querySelectorAll('#eg .cell').forEach(b=>b.onclick=()=>fire(+b.dataset.i));
+ if(P)document.querySelectorAll('#mg .cell').forEach(b=>{const i=+b.dataset.i;b.onclick=()=>putAt(i);b.onmouseenter=()=>preview(i);b.onmouseleave=()=>preview(-1)});
+}
+function putAt(i){
+ const m=mine();
+ if(m[i]>=0){const k=m[i];m.forEach((x,q)=>{if(x===k)m[q]=-1});G.pick=k;G.msg=`Picked up the ${SHIPS[k][0]}. Tap where it should go, or rotate it first.`;draw();preview(i);return}
+ if(G.pick<0){G.msg='All ships are placed. Press the button above when you are happy, or tap a ship to move it.';draw();return}
+ const [n0,n]=SHIPS[G.pick],cs=cellsFor(i,n,G.down);
+ if(!cs){G.msg=`The ${n0} doesn't fit there. Try further ${G.down?'up':'left'}, or rotate it.`;draw();return}
+ if(cs.some(q=>m[q]>=0)){G.msg='That would overlap another ship.';draw();return}
+ cs.forEach(q=>m[q]=G.pick);
+ const nxt=SHIPS.findIndex((_,k)=>!placed(k));G.pick=nxt;
+ G.msg=nxt<0?'All five ships placed.':`${n0} placed. Now place the ${SHIPS[nxt][0]}.`;
+ draw();
+}
+function startPlacing(p){G.pl=p;G.pick=0;G.down=false;G.msg=`${nameOf(p)}, place your ships. Pick a ship, then tap your grid.`;draw()}
+function fire(i){
+ if(busy||G.over||G.phase!=='battle'||Cover.on())return;
+ const e=1-G.cur;if(G.shot[e][i])return;
+ G.shot[e][i]=1;G.last[e]=i;const k=G.own[e][i],who=nameOf(G.cur);
+ const res=k<0?'miss':sunk(G.own[e],G.shot[e],k)?`sank the ${SHIPS[k][0]}!`:'hit!';
+ G.msg=`${who} fired at ${nm(i)}: ${res}`;
+ if(!left(e)){G.over=true;G.msg=pvp()?`${who} sank the whole fleet and wins!`:'You sank the whole enemy fleet. You win!';draw();return}
+ busy=true;
+ if(pvp()){draw();later(()=>{G.cur=e;busy=false;Cover.show(`Pass to ${nameOf(e)}`,`${who} fired at ${nm(i)}: ${res} Don't peek at their ships!`,"I'm ready",()=>{G.msg=`${who} fired at ${nm(i)}: ${res} Your shot, ${nameOf(e)}.`;draw()})},1600);return}
+ G.msg+=' The computer is aiming...';draw();later(cpu,1300);
+}
+const nb=q=>{const r=Math.floor(q/10),c=q%10,o=[];if(r>0)o.push(q-10);if(r<9)o.push(q+10);if(c>0)o.push(q-1);if(c<9)o.push(q+1);return o};
+/* computer: Easy fires at random; Medium chases hits; Hard also searches on a checkerboard */
+function cpu(){
+ const lvl=LV.get(),own=G.own[0],sh=G.shot[0];let i;
+ G.targets=G.targets.filter(q=>!sh[q]);
+ if(lvl!=='easy'&&G.targets.length)i=G.targets.pop();
+ else{const open=[...Array(100).keys()].filter(q=>!sh[q]);const even=open.filter(q=>(Math.floor(q/10)+q%10)%2===0);const pool=lvl==='hard'&&even.length?even:open;i=pool[Math.floor(Math.random()*pool.length)]}
+ sh[i]=1;G.last[0]=i;const k=own[i];
+ if(k>=0&&lvl!=='easy'){
+  if(sunk(own,sh,k)){G.targets=[];own.forEach((v,q)=>{if(sh[q]&&v>=0&&!sunk(own,sh,v))nb(q).forEach(n=>{if(!sh[n])G.targets.push(n)})})}
+  else{const hits=[...Array(100).keys()].filter(q=>sh[q]&&own[q]===k);
+   if(hits.length>1&&lvl==='hard'){const v=Math.floor(hits[0]/10)!==Math.floor(hits[1]/10);
+    G.targets.push(...hits.flatMap(nb).filter(n=>!sh[n]&&(v?n%10===hits[0]%10:Math.floor(n/10)===Math.floor(hits[0]/10))))}
+   else G.targets.push(...nb(i).filter(n=>!sh[n]))}
+ }
+ G.msg=G.msg.replace(' The computer is aiming...','')+' '+(k<0?`They fired at ${nm(i)}: miss. Your shot.`:sunk(own,sh,k)?`They sank your ${SHIPS[k][0]}! Your shot.`:`They hit you at ${nm(i)}! Your shot.`);
+ if(!left(0)){G.over=true;G.msg='The computer sank your whole fleet. Better luck next time!'}
+ busy=false;draw();
+}
+$('#rot').onclick=()=>{G.down=!G.down;draw()};
+$('#rnd').onclick=()=>{G.own[G.pl]=place();G.pick=-1;G.msg='Ships placed for you. Tap one to move it, or press the button above.';draw()};
+$('#clr').onclick=()=>{G.own[G.pl]=empty();G.pick=0;G.msg='Pick a ship, then tap your grid where it should start.';draw()};
+$('#go').onclick=()=>{
+ if(!SHIPS.every((_,k)=>placed(k)))return;
+ if(pvp()&&G.pl===0){Cover.show('Pass to Player 2','Player 1 has hidden their fleet. Player 2, place your ships without peeking.',"I'm Player 2",()=>startPlacing(1));return}
+ G.phase='battle';G.cur=0;
+ if(pvp()){Cover.show('Pass to Player 1','Both fleets are hidden. Player 1 fires first.',"I'm Player 1",()=>{G.msg='Battle on! Player 1, tap a square in Player 2\'s waters to fire.';draw()});return}
+ G.msg='Battle on! Tap a square in enemy waters to fire.';draw();
+};
+const restart=mode=>{busy=false;Cover.hide();G=fresh(mode);if(mode==='pvp')Cover.show('Player 1 first','Player 1 places their ships. Player 2, look away!',"I'm Player 1",()=>startPlacing(0));draw()};
+$('#newg').onclick=()=>restart(G.mode);
+$('#modeSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{if(b.dataset.m!==G.mode)restart(b.dataset.m)});
+const LV=window.Level('fleet',$('#level'),()=>restart(G.mode));
+G=fresh('cpu');draw();window.__state=()=>G;
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

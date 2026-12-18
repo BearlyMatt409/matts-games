@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5 Dice Frenzy: Colour</title>
+<meta name="claude:search" content="A playable mockup of a five-dice scoring game with a twist: every die also rolls a colour, green, red or blue. Roll up to three times, hold the dice you want, and fill a score sheet that adds colour boxes for all red, all green, all blue and a colour full house. Looks like a dark felt dice tray beside a paper score pad, similar to classic poker dice or Yacht games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday game night, friendly and bright
+   IDEA a felt dice tray next to a printed paper score pad
+   PICTURE the five big coloured dice in the tray, live, with hold state
+   COLOUR felt charcoal tray, cream paper pad, dice in green/red/blue, sun yellow for what you can score
+   TYPE Rubik 900 for title and dice totals, Rubik for the pad
+   LAYOUT laptop: tray left, score pad right, columns ending together; phone: title, tray, pad */
+:root{color-scheme:light dark;--bg:light-dark(#f3ead6,#1b1712);--ink:light-dark(#1d1a16,#f5eedf);--felt:#23332d;--felt2:#1a2722;--paper:#fffdf6;--pink:#13161c;--line:#e4dccb;--yel:#ffd23f;--g:#22a559;--r:#e2383f;--b:#2f6ee0;--mute:light-dark(#6b6457,#bdb4a2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1140px;margin:0 auto;padding:clamp(16px,3vw,32px) max(16px,4vw)}
+h1{font-weight:900;font-size:clamp(34px,5.5vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0}
+.sub{margin:6px 0 18px;color:var(--mute);max-width:62ch}
+.game{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;align-items:stretch}
+.tray{background:radial-gradient(ellipse at 50% 35%,#2d4239,var(--felt) 60%,var(--felt2));border-radius:22px;padding:clamp(16px,3vw,28px);color:#f4f1e8;display:flex;flex-direction:column;gap:18px;box-shadow:inset 0 0 0 10px #4a3524,inset 0 0 0 12px #5d4430,0 10px 0 #3a291c}
+.turn{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-weight:600;padding:6px 8px 0}
+.turn b{font-size:13px;font-weight:400;color:#b9c7bf;display:block}
+.dice{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(8px,2vw,16px);padding:clamp(10px,3vw,30px) 4px}
+.die{aspect-ratio:1;border:0;border-radius:18%;cursor:pointer;position:relative;padding:0;box-shadow:inset 0 -7px 0 #0003,inset 0 3px 0 #fff4,0 6px 0 #0006;transition:transform .15s}
+.die svg{width:100%;height:100%;display:block}
+.die.held{transform:translateY(-10px);box-shadow:inset 0 -7px 0 #0003,inset 0 3px 0 #fff4,0 0 0 4px var(--yel),0 14px 0 #0005}
+.die .tag{position:absolute;left:50%;bottom:-30px;transform:translateX(-50%);font:600 13px Rubik,sans-serif;color:var(--yel);white-space:nowrap;visibility:hidden}
+.die.held .tag{visibility:visible}
+.die.spin{animation:spin .45s ease-out}
+@keyframes spin{0%{transform:rotate(-200deg) scale(.6)}100%{transform:none}}
+.die:focus-visible,button:focus-visible{outline:3px solid var(--yel);outline-offset:4px}
+.ctl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:auto;padding-top:12px}
+.btn{border:0;border-radius:12px;min-height:48px;padding:0 22px;font:800 17px Rubik,sans-serif;cursor:pointer;background:var(--yel);color:#1d1a16;box-shadow:0 4px 0 #b88f00}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #b88f00}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.alt{background:#f4f1e8;box-shadow:0 4px 0 #8f8a7c}
+.hint{font-size:14px;color:#cdd8d2;flex:1 1 200px}
+.pips{display:flex;gap:6px}
+.pips i{width:12px;height:12px;border-radius:50%;background:#fff3;display:block}
+.pips i.on{background:var(--yel)}
+.count{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:#cdd8d2}
+.count span{display:flex;align-items:center;gap:6px}
+.count i{width:14px;height:14px;border-radius:4px;display:block}
+.pad{background:var(--paper);color:#1d1a16;border-radius:14px;padding:14px 16px 16px;box-shadow:0 2px 0 #0001,0 10px 30px #0002}
+.pad h2{font-size:15px;margin:10px 0 2px;color:#7a6f5b;font-weight:600}
+.pad h2:first-child{margin-top:0}
+table{width:100%;border-collapse:collapse}
+td{padding:0;border-bottom:1px solid var(--line);font-size:15px}
+td.n{width:4.6em;text-align:right}
+.box{width:100%;min-height:36px;border:0;background:none;font:600 16px Rubik,sans-serif;text-align:right;padding:4px 8px;border-radius:8px;cursor:default;color:#1d1a16;font-variant-numeric:tabular-nums}
+.box.can{background:#fff3c4;cursor:pointer;color:#8a6a00;box-shadow:inset 0 0 0 2px var(--yel)}
+.box.can:hover{background:var(--yel);color:#1d1a16}
+.box.zero{color:#b5ab96}
+.box.last{background:#e7f6ec}
+td small{color:#8a816f;font-size:13px;margin-left:6px}
+tr.sum td{font-weight:800;border-bottom:2px solid #1d1a16}
+tr.col td:first-child{display:flex;align-items:center;gap:8px;min-height:37px}
+.sw{display:inline-flex;gap:3px}
+.sw i{width:11px;height:11px;border-radius:3px;display:block}
+.guess{font-size:13px;color:#7a6f5b;margin:8px 0 0;background:#f6f0e0;border-radius:8px;padding:8px 10px}
+.total{display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;padding-top:8px;border-top:3px double #1d1a16}
+.total b{font:900 34px Rubik,sans-serif}
+.over{margin:12px 0 0;font-weight:800;color:var(--g);display:none}
+.over.on{display:block}
+details{margin-top:22px;color:var(--ink);max-width:70ch}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+details li{margin:4px 0}
+@media(prefers-reduced-motion:reduce){.die,.die.spin{animation:none;transition:none}}
+@media(max-width:820px){.game{grid-template-columns:minmax(0,1fr)}.tray{gap:12px}}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.seg{display:flex;background:var(--paper);border-radius:14px;padding:4px;gap:4px;box-shadow:inset 0 0 0 1px var(--line)}
+.seg button{border:0;border-radius:10px;min-height:42px;padding:0 12px;font:600 15px Rubik,sans-serif;background:none;color:#1d1a16;cursor:pointer}
+.seg button[aria-pressed=true]{background:#1d1a16;color:#fffdf6}
+th{font-size:13px;color:#7a6f5b;font-weight:600;text-align:right;padding:2px 8px}
+th:first-child{text-align:left;padding-left:0}
+th.cur{color:#1d1a16}
+th.cur::after{content:"";display:block;height:3px;border-radius:2px;background:var(--yel);margin-top:2px}
+.totals{display:flex;justify-content:flex-end;gap:0}
+.totals div{width:4.6em;text-align:right}
+.totals small{display:block;font-size:12px;color:#7a6f5b}
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="top"><h1>5 Dice Frenzy: Colour</h1><div class="tools"><div class="seg" role="group" aria-label="Players" id="modeSeg"><button data-m="cpu">Vs computer</button><button data-m="pvp">Vs a friend</button><button data-m="solo">Solo</button></div><div class="seg" id="level" role="group" aria-label="Difficulty"></div></div></div>
+<p class="sub">Five dice, three rolls a turn. Every die also rolls a colour, and four extra boxes score your colours. Tap a die to hold it, then tap a yellow box to score.</p>
+<div id="avbar"></div>
+<div class="game">
+<section class="tray" aria-label="Dice tray">
+<div class="turn"><div><b id="whoL">Turn</b><span id="turnN"></span></div><div><b>Rolls left</b><div class="pips" id="pips"></div></div></div>
+<div class="dice" id="dice"></div>
+<div class="count" id="count"></div>
+<div class="ctl">
+<button class="btn" id="roll">Roll</button>
+<button class="btn alt" id="undo" hidden>Undo score</button>
+<button class="btn alt" id="newg">New game</button>
+<span class="hint" id="hint"></span>
+</div>
+</section>
+<section class="pad" aria-label="Score sheet">
+<table id="sheet"></table>
+<p class="guess">All red, All green and All blue are separate boxes, 35 each. Colour full house means three of one colour and two of another.</p>
+<div class="total"><span>Total</span><div class="totals" id="totals"></div></div>
+<p class="over" id="over"></p>
+</section>
+</div>
+<details>
+<summary>How the scoring works</summary>
+<ul>
+<li>Numbers: add up only the dice showing that number. Score 63 or more across the six boxes for a 35 point bonus.</li>
+<li>Three or four of a kind: total of all five dice. Full house (three of one number, two of another): 25. Small straight (four in a row): 30. Large straight (five in a row): 40. Five of a kind: 50. Chance: total of all dice.</li>
+<li>All red, All green, All blue: three separate boxes, 35 each when all five dice are that colour. Colour full house (three of one colour, two of another): 15. These ignore the numbers.</li>
+<li>Extra five of a kind: once Five of a kind holds 50, each extra one adds a 100 bonus and can go in its number box or any open combo at full value. No bonus if Five of a kind was scored 0.</li>
+<li>Every turn you must fill one box. If nothing fits, you score 0 in a box of your choice.</li>
+<li>With two players you take turns, each filling your own column. Highest total wins.</li>
+</ul>
+</details>
+</div>
+<script src="level.js"></script>
+<script src="avatar.js"></script>
+<script>
+{
+const later=(f,t)=>{const g=S;setTimeout(()=>{if(S===g)f()},t)};
+const COLOUR=true;
+const $=s=>document.querySelector(s);
+const COL={g:['#22a559','Green'],r:['#e2383f','Red'],b:['#2f6ee0','Blue']};
+const CK=Object.keys(COL);
+const PIP={1:[[50,50]],2:[[28,28],[72,72]],3:[[28,28],[50,50],[72,72]],4:[[28,28],[72,28],[28,72],[72,72]],5:[[28,28],[72,28],[50,50],[28,72],[72,72]],6:[[28,26],[72,26],[28,50],[72,50],[28,74],[72,74]]};
+const sum=d=>d.reduce((a,x)=>a+x.v,0);
+const cnt=(d,k)=>{const m={};d.forEach(x=>m[x[k]]=(m[x[k]]||0)+1);return Object.values(m).sort((a,b)=>b-a)};
+const has=(d,run)=>run.every(n=>d.some(x=>x.v===n));
+const UP=[1,2,3,4,5,6].map(n=>({id:'u'+n,base:n*2.6,name:['Ones','Twos','Threes','Fours','Fives','Sixes'][n-1],f:d=>d.filter(x=>x.v===n).length*n}));
+const LO=[
+ {id:'k3',base:16,name:'Three of a kind',f:d=>cnt(d,'v')[0]>=3?sum(d):0},
+ {id:'k4',base:9,name:'Four of a kind',f:d=>cnt(d,'v')[0]>=4?sum(d):0},
+ {id:'fh',base:12,name:'Full house',note:'25',f:d=>{const c=cnt(d,'v');return c[0]===3&&c[1]===2?25:0}},
+ {id:'ss',base:16,name:'Small straight',note:'30',f:d=>[[1,2,3,4],[2,3,4,5],[3,4,5,6]].some(r=>has(d,r))?30:0},
+ {id:'ls',base:12,name:'Large straight',note:'40',f:d=>[[1,2,3,4,5],[2,3,4,5,6]].some(r=>has(d,r))?40:0},
+ {id:'k5',base:8,name:'Five of a kind',note:'50',f:d=>cnt(d,'v')[0]===5?50:0},
+ {id:'ch',base:22,name:'Chance',f:d=>sum(d)}
+];
+const CO=COLOUR?[
+ ...CK.map(k=>({id:'c'+k,base:4,name:'All '+COL[k][1].toLowerCase(),note:'35',sw:[k,k,k,k,k],f:d=>d.every(x=>x.c===k)?35:0})),
+ {id:'cf',base:8,name:'Colour full house',note:'15',sw:['r','r','r','b','b'],f:d=>{const c=cnt(d,'c');return c[0]===3&&c[1]===2?15:0}}
+]:[];
+const ALL=[...UP,...LO,...CO];
+const rnd=()=>({v:1+Math.floor(Math.random()*6),c:CK[Math.floor(Math.random()*3)],h:false});
+let S,busy=false;
+const NP=()=>S.mode==='solo'?1:2;
+const names=()=>S.mode==='cpu'?['You','Computer']:S.mode==='pvp'?['Player 1','Player 2']:['You'];
+const fresh=mode=>({mode,p:Array.from({length:mode==='solo'?1:2},()=>({sc:{}})),cur:0,rolls:3,last:null,hist:[],dice:Array.from({length:5},rnd)});
+const dieSvg=x=>COLOUR?`<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="2" y="2" width="96" height="96" rx="18" fill="${COL[x.c][0]}"/><path d="M2 60V84a16 16 0 0 0 16 14h66a16 16 0 0 0 14-14V60q-48 26-96 0z" fill="#0002"/>${PIP[x.v].map(([a,b])=>`<circle cx="${a}" cy="${b}" r="9" fill="#fff"/>`).join('')}</svg>`
+ :`<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="2" y="2" width="96" height="96" rx="18" fill="#fffaf0"/><path d="M2 60V84a16 16 0 0 0 16 14h66a16 16 0 0 0 14-14V60q-48 26-96 0z" fill="#0001"/>${PIP[x.v].map(([a,b])=>`<circle cx="${a}" cy="${b}" r="9" fill="#1d1a16"/>`).join('')}</svg>`;
+const rolled=()=>S.rolls<3;
+const cpuTurn=()=>S.mode==='cpu'&&S.cur===1;
+const over=()=>S.p.every(p=>Object.keys(p.sc).length===ALL.length);
+const canAct=()=>!busy&&!over()&&!cpuTurn();
+function drawDice(spin){
+ $('#dice').innerHTML=S.dice.map((x,i)=>`<button class="die${x.h?' held':''}${spin&&!x.h?' spin':''}" data-i="${i}" aria-pressed="${x.h}" aria-label="${COLOUR?COL[x.c][1]+' ':'Die '}${x.v}${x.h?', held':''}">${dieSvg(x)}<span class="tag">Held</span></button>`).join('');
+ $('#dice').querySelectorAll('.die').forEach(b=>b.onclick=()=>{if(!canAct()||S.rolls===3||S.rolls===0)return;const d=S.dice[+b.dataset.i];d.h=!d.h;drawDice(false)});
+ const m={};S.dice.forEach(x=>m[x.c]=(m[x.c]||0)+1);
+ $('#count').innerHTML=COLOUR&&rolled()?CK.map(k=>`<span><i style="background:${COL[k][0]}"></i>${COL[k][1]} ${m[k]||0}</span>`).join(''):'';
+}
+/* extra five of a kind: once Five of a kind holds 50, each further one adds 100 and can go in its number box or any open combo at full value */
+const isFive=d=>d.every(x=>x.v===d[0].v);
+const joker=(p,d)=>isFive(d)&&p.sc.k5===50;
+const JV={fh:()=>25,ss:()=>30,ls:()=>40};
+function val(r,p,d){if(!joker(p,d))return r.f(d);if(JV[r.id])return JV[r.id]();return r.f(d)}
+function allowed(r,p,d){if(r.id in p.sc)return false;if(!joker(p,d))return true;
+ const pref=ALL.filter(x=>!(x.id in p.sc)&&(x.id==='u'+d[0].v||LO.includes(x)));return pref.length?pref.includes(r):true}
+function totals(p){const up=UP.reduce((a,r)=>a+(p.sc[r.id]||0),0),bonus=up>=63?35:0,y5=(p.y5||0)*100;return{up,bonus,y5,all:up+bonus+y5+[...LO,...CO].reduce((a,r)=>a+(p.sc[r.id]||0),0)}}
+function cell(r,i){
+ const p=S.p[i],done=r.id in p.sc,live=i===S.cur&&rolled()&&!done&&!over()&&allowed(r,p,S.dice);
+ const v=done?p.sc[r.id]:live?val(r,p,S.dice):'';
+ const cls=done?(p.sc[r.id]===0?' zero':'')+(S.last&&S.last.i===i&&S.last.id===r.id?' last':''):live?' can':'';
+ const click=live&&canAct();
+ return `<td class="n"><button class="box${cls}" data-id="${r.id}" ${click?'':'disabled'} aria-label="${names()[i]}, ${r.name}${done?', scored '+v:live?', would score '+v:''}">${v}</button></td>`;
+}
+function row(r){const sw=r.sw?`<span class="sw">${r.sw.map(k=>`<i style="background:${COL[k][0]}"></i>`).join('')}</span>`:'';return `<tr${r.sw?' class="col"':''}><td>${sw}${r.name}${r.note?`<small>${r.note}</small>`:''}</td>${S.p.map((_,i)=>cell(r,i)).join('')}</tr>`}
+function drawPad(){
+ const hdr=n=>`<tr><th>${n}</th>${S.p.map((_,i)=>`<th class="${i===S.cur&&!over()?'cur':''}">${NP()>1?names()[i]:''}</th>`).join('')}</tr>`;
+ const bonus=`<tr><td>Bonus<small>35 if 63 or more</small></td>${S.p.map(p=>{const t=totals(p);return `<td class="n"><span class="box" title="${t.up} so far">${t.bonus||`<small style="color:#b5ab96">${t.up}/63</small>`}</span></td>`}).join('')}</tr>`;
+ const y5=`<tr><td>Extra five of a kind<small>100 each</small></td>${S.p.map(p=>`<td class="n"><span class="box">${p.y5?p.y5*100:''}</span></td>`).join('')}</tr>`;
+ $('#sheet').innerHTML=hdr('Numbers')+UP.map(row).join('')+bonus+hdr('Combos')+LO.map(row).join('')+y5+(COLOUR?hdr('Colours')+CO.map(row).join(''):'');
+ $('#totals').innerHTML=S.p.map((p,i)=>`<div><b>${totals(p).all}</b>${NP()>1?`<small>${names()[i]}</small>`:''}</div>`).join('');
+ document.querySelectorAll('.box.can:not([disabled])').forEach(b=>b.onclick=()=>score(b.dataset.id));
+}
+function AV(){Av.sync($('#avbar'),names().map((n,i)=>({name:n,cpu:S.mode==='cpu'&&i===1})),S.cur,over()?(()=>{const t=S.p.map(p=>totals(p).all),m=Math.max(...t);return t.map((v,i)=>v===m?i:-1).filter(i=>i>=0)})():null)}
+function draw(spin){AV();
+ const n=names()[S.cur],filled=Object.keys(S.p[S.cur].sc).length;
+ $('#whoL').textContent=NP()>1?(S.mode==='cpu'?(S.cur===0?'Your turn':"Computer's turn"):n+"'s turn"):'Turn';
+ $('#turnN').textContent=over()?'Game over':`${filled+1} of ${ALL.length}`;
+ $('#pips').innerHTML=[0,1,2].map(i=>`<i class="${i<S.rolls?'on':''}"></i>`).join('');
+ $('#roll').disabled=!canAct()||S.rolls===0;
+ $('#roll').textContent=S.rolls===3?'Roll':'Roll again';
+ $('#undo').disabled=!S.hist.length||S.mode==='cpu'||busy;$('#undo').style.display='none';
+ $('#hint').textContent=over()?'Press New game to play again.':cpuTurn()?'The computer is playing...':S.rolls===3?(S.lastMsg?S.lastMsg+' ':'')+'Roll to start the turn.':S.rolls===0?'No rolls left. Pick a box to score.':'Tap dice to hold them, roll again, or score now.';
+ const ov=over();$('#over').classList.toggle('on',ov);
+ if(ov){const t=S.p.map(p=>totals(p).all);$('#over').textContent=NP()===1?`Final score: ${t[0]}`:t[0]===t[1]?`It's a tie at ${t[0]}!`:S.mode==='cpu'?(t[0]>t[1]?`You win, ${t[0]} to ${t[1]}!`:`The computer wins, ${t[1]} to ${t[0]}.`):`${names()[t[0]>t[1]?0:1]} wins, ${Math.max(...t)} to ${Math.min(...t)}!`}
+ $('#modeSeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===S.mode));
+ $('#level').style.display=S.mode==='cpu'?'':'none';
+ drawDice(spin);drawPad();
+}
+function roll(){
+ if(S.rolls===0||over())return;
+ if(S.rolls===3)S.dice.forEach(d=>d.h=false);
+ S.dice=S.dice.map(d=>d.h?d:rnd());S.rolls--;draw(true);
+}
+function score(id){
+ const r=ALL.find(x=>x.id===id),p=S.p[S.cur];
+ if(id in p.sc||!allowed(r,p,S.dice))return;
+ S.hist.push(JSON.stringify({p:S.p,cur:S.cur,rolls:S.rolls,dice:S.dice,last:S.last}));
+ const jk=joker(p,S.dice),v=val(r,p,S.dice);p.sc={...p.sc,[id]:v};if(jk)p.y5=(p.y5||0)+1;S.last={i:S.cur,id};
+ S.lastMsg=(NP()>1?`${names()[S.cur]} scored ${v} in ${r.name}.`:'')+(jk?` Extra five of a kind: +100 bonus!`:'');
+ if(NP()>1)S.cur=1-S.cur;
+ if(Object.keys(S.p[S.cur].sc).length===ALL.length&&!over())S.cur=1-S.cur;
+ S.rolls=3;S.dice.forEach(d=>d.h=false);
+ draw(false);
+ if(cpuTurn()&&!over())cpuPlay();
+}
+/* computer: hold toward its best open box, then pick the box that beats its usual value most */
+function util(r,d){return val(r,S.p[1],d)-r.base+(joker(S.p[1],d)?100:0)}
+function pickBox(){
+ const open=ALL.filter(r=>allowed(r,S.p[1],S.dice)).map(r=>({r,u:util(r,S.dice)})).sort((a,b)=>b.u-a.u);
+ const lv=LV.get();
+ if(lv==='easy'&&Math.random()<.5)return open[Math.floor(Math.random()*Math.min(3,open.length))].r;
+ if(lv==='medium'&&Math.random()<.2)return open[Math.min(1,open.length-1)].r;
+ return open[0].r;
+}
+function holds(){
+ const lv=LV.get(),sc=S.p[1].sc,d=S.dice;
+ if(lv==='easy'&&Math.random()<.35){d.forEach(x=>x.h=Math.random()<.5);return}
+ const vals=[...new Set(d.map(x=>x.v))].sort((a,b)=>a-b);
+ const runs=[[1,2,3,4,5],[2,3,4,5,6],[3,4,5,6]].map(r=>r.filter(v=>vals.includes(v)));
+ const bestRun=runs.sort((a,b)=>b.length-a.length)[0];
+ if(bestRun.length>=4&&(!('ls' in sc)||!('ss' in sc))){const used=new Set();d.forEach(x=>{x.h=bestRun.includes(x.v)&&!used.has(x.v);if(x.h)used.add(x.v)});return}
+ if(COLOUR&&lv==='hard'){const m={};d.forEach(x=>m[x.c]=(m[x.c]||0)+1);const top=Object.keys(m).sort((a,b)=>m[b]-m[a])[0];if(m[top]>=4&&!(('c'+top) in sc)){d.forEach(x=>x.h=x.c===top);return}}
+ const c={};d.forEach(x=>c[x.v]=(c[x.v]||0)+1);
+ const top=+Object.keys(c).sort((a,b)=>c[b]-c[a]||b-a)[0];
+ d.forEach(x=>x.h=x.v===top);
+}
+function cpuPlay(){
+ busy=true;draw();
+ const step=()=>{
+  roll();
+  const b=pickBox(),u=util(b,S.dice),enough=LV.get()==='easy'?4:LV.get()==='medium'?8:12;
+  if(S.rolls===0||u>=enough){later(()=>{busy=false;score(b.id)},1500);return}
+  later(()=>{holds();drawDice(false);later(step,1100)},1200);
+ };
+ later(step,1000);
+}
+function undo(){const p=S.hist.pop();if(!p)return;Object.assign(S,JSON.parse(p));S.lastMsg='';draw(false)}
+$('#roll').onclick=roll;$('#undo').onclick=undo;$('#newg').onclick=()=>{busy=false;S=fresh(S.mode);draw(false)};
+$('#modeSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{if(b.dataset.m!==S.mode){busy=false;S=fresh(b.dataset.m);draw(false)}});
+const LV=window.Level('dice',$('#level'),()=>{busy=false;S=fresh(S.mode);draw(false)});
+S=fresh('cpu');draw(false);window.__state=()=>S;
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5 Dice Frenzy: Battle</title>
+<meta name="claude:search" content="A playable mockup of a two-player dice battle game. Each side starts with 100 hit points; roll five dice up to three times, then pick a move: combos like three of a kind or a large straight attack, number moves heal, and Chance does something random. Used moves rest for three turns, except five of a kind. Play against the computer or a friend on the same device, on a dark felt dice tray with health bars.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE game night, a friendly duel
+   IDEA a felt dice tray set between two fighters' health bars, like a tabletop arena
+   PICTURE the live dice in the tray, with the two health bars above it draining and filling
+   COLOUR felt charcoal tray, cream move cards, coral for you, cobalt for the opponent, sun yellow for what you can pick, mint for healing
+   TYPE Rubik 900 for title and HP numbers, Rubik for the rest
+   LAYOUT laptop: health bars across the top, tray left, move board right, log under the tray; phone: title, bars, tray, moves, log */
+:root{color-scheme:light dark;--bg:light-dark(#f3ead6,#1b1712);--ink:light-dark(#1d1a16,#f5eedf);--mute:light-dark(#6b6457,#bdb4a2);--felt:#23332d;--felt2:#1a2722;--paper:#fffdf6;--line:#e4dccb;--yel:#ffd23f;--p1:#ef4a3f;--p2:#2f6ee0;--heal:#22a559;--card:light-dark(#fffdf6,#2a251e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1140px;margin:0 auto;padding:clamp(16px,3vw,32px) max(16px,4vw)}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+h1{font-weight:900;font-size:clamp(34px,5.5vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0}
+.mode{display:flex;background:var(--card);border-radius:14px;padding:4px;gap:4px;box-shadow:inset 0 0 0 1px var(--line)}
+.mode button{border:0;border-radius:10px;min-height:44px;padding:0 14px;font:600 15px Rubik,sans-serif;background:none;color:var(--ink);cursor:pointer}
+.mode button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.sub{margin:6px 0 16px;color:var(--mute);max-width:66ch}
+.bars{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:14px;align-items:center;margin-bottom:16px}
+.fighter{background:var(--card);border-radius:16px;padding:12px 14px;box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow .2s}
+.fighter.on{box-shadow:inset 0 0 0 3px var(--c)}
+.fighter.p2{text-align:right}
+.fname{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:600}
+.p2 .fname{flex-direction:row-reverse}
+.hp{font:900 clamp(28px,4vw,40px) Rubik,sans-serif;line-height:1;font-variant-numeric:tabular-nums}
+.hp small{font-size:15px;font-weight:600;color:var(--mute)}
+.meter{height:16px;border-radius:9px;background:light-dark(#ebe2cd,#3a3328);margin-top:8px;overflow:hidden;display:flex}
+.p2 .meter{flex-direction:row-reverse}
+.meter i{display:block;height:100%;background:var(--c);border-radius:9px;transition:width .5s}
+.meter i.low{background:repeating-linear-gradient(-45deg,var(--c) 0 8px,color-mix(in srgb,var(--c) 70%,#000) 8px 14px)}
+.turnflag{font-size:13px;color:var(--c);font-weight:600;min-height:20px}
+.vs{font:900 22px Rubik,sans-serif;color:var(--mute)}
+.pop{font-weight:800;font-size:15px;min-height:22px}
+.pop.dmg{color:var(--p1)}.pop.hl{color:var(--heal)}
+.game{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px}
+.left{display:flex;flex-direction:column;gap:16px}
+.tray{background:radial-gradient(ellipse at 50% 35%,#2d4239,var(--felt) 60%,var(--felt2));border-radius:22px;padding:clamp(16px,3vw,26px);color:#f4f1e8;display:flex;flex-direction:column;gap:14px;box-shadow:inset 0 0 0 10px #4a3524,inset 0 0 0 12px #5d4430,0 10px 0 #3a291c}
+.trow{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:600;padding:4px 6px 0}
+.pips{display:flex;gap:6px;align-items:center;font-size:13px;color:#b9c7bf;font-weight:400}
+.pips i{width:12px;height:12px;border-radius:50%;background:#fff3;display:block}
+.pips i.on{background:var(--yel)}
+.dice{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(8px,2vw,16px);padding:clamp(10px,3vw,26px) 4px clamp(18px,4vw,32px)}
+.die{aspect-ratio:1;border:0;border-radius:18%;cursor:pointer;position:relative;padding:0;background:#fffaf0;box-shadow:inset 0 -7px 0 #0002,0 6px 0 #0006;transition:transform .15s}
+.die svg{width:100%;height:100%;display:block}
+.die.held{transform:translateY(-10px);box-shadow:inset 0 -7px 0 #0002,0 0 0 4px var(--yel),0 14px 0 #0005}
+.die .tag{position:absolute;left:50%;bottom:-28px;transform:translateX(-50%);font:600 13px Rubik,sans-serif;color:var(--yel);visibility:hidden}
+.die.held .tag{visibility:visible}
+.die.spin{animation:spin .45s ease-out}
+@keyframes spin{0%{transform:rotate(-200deg) scale(.6)}100%{transform:none}}
+button:focus-visible{outline:3px solid var(--yel);outline-offset:3px}
+.ctl{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn{border:0;border-radius:12px;min-height:48px;padding:0 22px;font:800 17px Rubik,sans-serif;cursor:pointer;background:var(--yel);color:#1d1a16;box-shadow:0 4px 0 #b88f00}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #b88f00}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.alt{background:#f4f1e8;box-shadow:0 4px 0 #8f8a7c}
+.hint{font-size:14px;color:#cdd8d2;flex:1 1 180px}
+.moves{background:var(--paper);color:#1d1a16;border-radius:14px;padding:14px 16px 16px;box-shadow:0 10px 30px #0002;display:flex;flex-direction:column;gap:6px}
+.moves h2{font-size:15px;margin:6px 0 0;color:#7a6f5b;font-weight:600;display:flex;gap:8px;align-items:center}
+.moves h2:first-child{margin-top:0}
+.moves h2 i{width:10px;height:10px;border-radius:50%;display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.mv{border:0;border-radius:10px;min-height:48px;padding:6px 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;font:600 15px Rubik,sans-serif;text-align:left;background:#f4eedf;color:#1d1a16;cursor:default}
+.mv b{font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mv.atk b{color:var(--p1)}.mv.heal b{color:var(--heal)}.mv.ch b{color:#7a5cff}
+.mv.can{background:#fff3c4;box-shadow:inset 0 0 0 2px var(--yel);cursor:pointer}
+.mv.can:hover{background:var(--yel)}
+.mv.zero b{color:#b5ab96}
+.mv.cool{opacity:.5;background:repeating-linear-gradient(-45deg,#efe8d6 0 8px,#e6dec9 8px 14px)}
+.mv.cool b{color:#7a6f5b;font-size:13px}
+.guess{font-size:13px;color:#7a6f5b;margin:8px 0 0;background:#f6f0e0;border-radius:8px;padding:8px 10px}
+.log{background:var(--card);border-radius:14px;padding:12px 14px;box-shadow:inset 0 0 0 1px var(--line)}
+.log h2{margin:0 0 6px;font-size:15px;color:var(--mute);font-weight:600}
+.log ol{list-style:none;margin:0;padding:0;max-height:180px;overflow:auto;font-size:15px}
+.log li{padding:5px 0;border-top:1px solid var(--line);display:flex;gap:8px}
+.log li:first-child{border-top:0}
+.log li i{width:10px;height:10px;border-radius:50%;flex:none;margin-top:7px}
+.wrap{position:relative}.win{position:absolute;inset:0;background:#0008;display:none;justify-items:center;align-items:start;padding:120px 16px 16px;z-index:5;border-radius:16px}
+.win.on{display:grid}
+.win div{background:var(--paper);color:#1d1a16;border-radius:20px;padding:28px;max-width:360px;width:100%;text-align:center}
+.win h2{font:900 36px Rubik,sans-serif;margin:0 0 6px;line-height:1.05}
+.win p{margin:0 0 18px;color:#6b6457}
+@media(prefers-reduced-motion:reduce){.die,.die.spin,.meter i{animation:none;transition:none}}
+@media(max-width:820px){.game{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.bars{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.vs{display:none}.fighter{padding:10px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mv{font-size:14px}}
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="top">
+<h1>5 Dice Frenzy: Battle</h1>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><div class="mode" role="group" aria-label="Opponent"><button id="mCpu" aria-pressed="true">Vs computer</button><button id="mPvp" aria-pressed="false">Vs a friend</button></div><div class="mode" id="level" role="group" aria-label="Difficulty"></div></div>
+</div>
+<p class="sub">Both sides start on 100. Roll up to three times, then pick a move. Combos attack, numbers heal, Chance is a gamble. A move you use has to rest for 3 turns, except Five of a kind.</p>
+<div id="avbar"></div>
+<div class="bars">
+<div class="fighter p1" id="f0" style="--c:var(--p1)"></div>
+<div class="vs">vs</div>
+<div class="fighter p2" id="f1" style="--c:var(--p2)"></div>
+</div>
+<div class="game">
+<div class="left">
+<section class="tray" aria-label="Dice tray">
+<div class="trow"><span id="who"></span><span class="pips" id="pips"></span></div>
+<div class="dice" id="dice"></div>
+<div class="ctl">
+<button class="btn" id="roll">Roll</button>
+<button class="btn alt" id="newg">New battle</button>
+<span class="hint" id="hint"></span>
+</div>
+</section>
+<section class="log" aria-label="Battle log"><h2>Battle log</h2><ol id="log"></ol></section>
+</div>
+<section class="moves" aria-label="Moves">
+<h2><i style="background:var(--p1)"></i>Attacks</h2>
+<div class="grid" id="atk"></div>
+<h2><i style="background:var(--heal)"></i>Heals</h2>
+<div class="grid" id="heal"></div>
+<h2><i style="background:#7a5cff"></i>Gamble</h2>
+<div class="grid" id="ch"></div>
+<p class="guess">Attacks deal their normal score (three or four of a kind = dice total, full house 25, small straight 30, large straight 40, five of a kind 50). Heals restore the total of the matching dice. Five of a kind never rests, so you can use it turn after turn. My guesses, please check: Chance uses the dice total, you can pick a move that scores 0 to pass (it still rests), and resting counts your own turns.</p>
+</section>
+</div>
+<div class="win" id="win"><div><h2 id="wt"></h2><p id="wp"></p><button class="btn" id="again">Play again</button></div></div>
+</div>
+<script src="level.js"></script>
+<script src="avatar.js"></script>
+<script>
+{
+const later=(f,t)=>{const g=S;setTimeout(()=>{if(S===g)f()},t)};
+const $=s=>document.querySelector(s);
+const PIP={1:[[50,50]],2:[[28,28],[72,72]],3:[[28,28],[50,50],[72,72]],4:[[28,28],[72,28],[28,72],[72,72]],5:[[28,28],[72,28],[50,50],[28,72],[72,72]],6:[[28,26],[72,26],[28,50],[72,50],[28,74],[72,74]]};
+const COOL=3,MAX=100;
+const sum=d=>d.reduce((a,x)=>a+x.v,0);
+const cnt=d=>{const m={};d.forEach(x=>m[x.v]=(m[x.v]||0)+1);return Object.values(m).sort((a,b)=>b-a)};
+const has=(d,r)=>r.every(n=>d.some(x=>x.v===n));
+const ATK=[
+ {id:'k3',name:'Three of a kind',f:d=>cnt(d)[0]>=3?sum(d):0},
+ {id:'k4',name:'Four of a kind',f:d=>cnt(d)[0]>=4?sum(d):0},
+ {id:'fh',name:'Full house',f:d=>{const c=cnt(d);return c[0]===3&&c[1]===2?25:0}},
+ {id:'ss',name:'Small straight',f:d=>[[1,2,3,4],[2,3,4,5],[3,4,5,6]].some(r=>has(d,r))?30:0},
+ {id:'ls',name:'Large straight',f:d=>[[1,2,3,4,5],[2,3,4,5,6]].some(r=>has(d,r))?40:0},
+ {id:'k5',name:'Five of a kind',f:d=>cnt(d)[0]===5?50:0}
+].map(m=>({...m,kind:'atk'}));
+const HEAL=[1,2,3,4,5,6].map(n=>({id:'h'+n,kind:'heal',name:['Ones','Twos','Threes','Fours','Fives','Sixes'][n-1],f:d=>d.filter(x=>x.v===n).length*n}));
+const CH=[{id:'ch',kind:'ch',name:'Chance',f:d=>sum(d)}];
+const ALL=[...ATK,...HEAL,...CH];
+let S,busy=false;
+const rnd=()=>({v:1+Math.floor(Math.random()*6),h:false});
+const names=()=>['You',S.cpu?'Computer':'Player 2'];
+const nameAt=i=>S.cpu?names()[i]:['Player 1','Player 2'][i];
+/* example battle, part way through */
+const demo=cpu=>({cpu,hp:[72,58],turn:0,rolls:1,over:false,
+ cool:[{k3:2,h6:1},{ls:3,h4:2,ch:1}],
+ dice:[{v:5,h:true},{v:5,h:true},{v:5,h:true},{v:2,h:false},{v:6,h:false}],
+ log:[[1,'Computer used Large straight: 40 damage.'],[0,'You used Sixes: healed 18.'],[1,'Computer used Fours: healed 12.'],[0,'You used Three of a kind: 22 damage.'],[1,'Computer used Chance: hurt itself for 9.']]});
+const fresh=cpu=>({cpu,hp:[MAX,MAX],turn:0,rolls:3,over:false,cool:[{},{}],dice:Array.from({length:5},rnd),log:[]});
+const dieSvg=x=>`<svg viewBox="0 0 100 100" aria-hidden="true">${PIP[x.v].map(([a,b])=>`<circle cx="${a}" cy="${b}" r="9" fill="#1d1a16"/>`).join('')}</svg>`;
+const rolled=()=>S.rolls<3;
+const myTurn=()=>!S.over&&!(S.cpu&&S.turn===1);
+function drawBars(pop){
+ [0,1].forEach(i=>{
+  const hp=S.hp[i],f=$('#f'+i);
+  f.classList.toggle('on',S.turn===i&&!S.over);
+  f.innerHTML=`<div class="fname"><span>${nameAt(i)}</span><span class="hp">${hp}<small> / ${MAX}</small></span></div><div class="meter"><i class="${hp<=30?'low':''}" style="width:${hp}%"></i></div><div class="pop ${pop&&pop[i]?pop[i][1]:''}">${pop&&pop[i]?pop[i][0]:(S.turn===i&&!S.over?'Turn now':'')}</div>`;
+ });
+}
+function drawDice(spin){
+ $('#dice').innerHTML=S.dice.map((x,i)=>`<button class="die${x.h?' held':''}${spin&&!x.h?' spin':''}" data-i="${i}" aria-pressed="${x.h}" aria-label="Die ${x.v}${x.h?', held':''}">${dieSvg(x)}<span class="tag">Held</span></button>`).join('');
+ $('#dice').querySelectorAll('.die').forEach(b=>b.onclick=()=>{if(!myTurn()||busy||!rolled()||S.rolls===0)return;const d=S.dice[+b.dataset.i];d.h=!d.h;drawDice(false)});
+}
+function mvBtn(m){
+ const cd=S.cool[S.turn][m.id]||0,v=rolled()?m.f(S.dice):null;
+ const can=myTurn()&&!busy&&rolled()&&!cd;
+ const val=cd?`rests ${cd}`:v==null?'':m.kind==='ch'?`${v}?`:(m.kind==='atk'?'−':'+')+v;
+ return `<button class="mv ${m.kind}${cd?' cool':''}${can?' can':''}${v===0&&!cd?' zero':''}" data-id="${m.id}" ${can?'':'disabled'} aria-label="${m.name}, ${cd?'resting '+cd+' more turns':v==null?'roll first':m.kind==='atk'?v+' damage':m.kind==='heal'?'heals '+v:'random effect of '+v}">${m.name}<b>${val}</b></button>`;
+}
+function drawMoves(){
+ $('#atk').innerHTML=ATK.map(mvBtn).join('');$('#heal').innerHTML=HEAL.map(mvBtn).join('');$('#ch').innerHTML=CH.map(mvBtn).join('');
+ document.querySelectorAll('.mv.can').forEach(b=>b.onclick=()=>use(b.dataset.id));
+}
+function AV(){Av.sync($('#avbar'),[0,1].map(i=>({name:nameAt(i),cpu:S.cpu&&i===1})),S.turn,S.over?[S.hp[0]===0?1:0]:null)}
+function draw(spin,pop){AV();
+ const n=nameAt(S.turn);
+ $('#who').textContent=S.over?'Battle over':(S.turn===0&&S.cpu?'Your turn':n+"'s turn");
+ $('#pips').innerHTML='Rolls left '+[0,1,2].map(i=>`<i class="${i<S.rolls?'on':''}"></i>`).join('');
+ $('#roll').disabled=!myTurn()||busy||S.rolls===0;
+ $('#roll').textContent=S.rolls===3?'Roll':'Roll again';
+ $('#hint').textContent=S.over?'Press New battle to go again.':!myTurn()?'The computer is thinking...':S.rolls===3?'Roll to start the turn.':S.rolls===0?'No rolls left. Pick a move.':'Tap dice to hold, roll again, or pick a move.';
+ $('#mCpu').setAttribute('aria-pressed',S.cpu);$('#mPvp').setAttribute('aria-pressed',!S.cpu);
+ $('#log').innerHTML=S.log.map(([p,t])=>`<li><i style="background:var(--p${p+1})"></i><span>${t}</span></li>`).join('')||'<li>No moves yet. Roll to begin.</li>';
+ drawBars(pop);drawDice(spin);drawMoves();
+}
+function roll(){
+ if(S.rolls===0)return;
+ if(S.rolls===3)S.dice.forEach(d=>d.h=false);
+ S.dice=S.dice.map(d=>d.h?d:rnd());S.rolls--;draw(true);
+}
+function use(id){
+ const m=ALL.find(x=>x.id===id),me=S.turn,op=1-me,v=m.f(S.dice),who=nameAt(me);
+ const pop=[null,null];let txt;
+ let kind=m.kind;
+ if(kind==='ch'){kind=['atk','heal','self'][Math.floor(Math.random()*3)]}
+ const pre=m.kind==='ch'?`${who} used Chance and `:`${who} used ${m.name}: `;
+ if(kind==='atk'){S.hp[op]=Math.max(0,S.hp[op]-v);pop[op]=[`−${v}`,'dmg'];txt=m.kind==='ch'?`${pre}attacked for ${v}.`:`${pre}${v} damage.`}
+ else if(kind==='heal'){const h=Math.min(v,MAX-S.hp[me]);S.hp[me]+=h;pop[me]=[`+${h}`,'hl'];txt=m.kind==='ch'?`${pre}healed ${h}.`:`${pre}healed ${h}${h<v?' (capped at 100)':''}.`}
+ else{S.hp[me]=Math.max(0,S.hp[me]-v);pop[me]=[`−${v}`,'dmg'];txt=`${pre}hurt ${me===1&&S.cpu?'itself':'themselves'} for ${v}.`}
+ if(S.cpu&&me===0)txt=txt.replace(/^You used (.+?) and hurt themselves/,'You used $1 and hurt yourself');
+ S.log.unshift([me,txt]);
+ /* cooldowns tick on your own turns */
+ const c=S.cool[me];Object.keys(c).forEach(k=>{c[k]--;if(c[k]<=0)delete c[k]});if(id!=='k5')c[id]=COOL;
+ if(S.hp[0]===0||S.hp[1]===0){S.over=true;draw(false,pop);
+  const w=S.hp[0]===0?1:0;$('#wt').textContent=S.cpu?(w===0?'You win!':'Computer wins'):`${nameAt(w)} wins!`;$('#wp').textContent=`Final health: ${S.hp[0]} to ${S.hp[1]}.`;$('#win').classList.add('on');return}
+ S.turn=op;S.rolls=3;S.dice.forEach(d=>d.h=false);
+ draw(false,pop);
+ if(S.cpu&&S.turn===1)cpuTurn();
+}
+/* simple computer: chase its best value, heal when low */
+function score(m){
+ const v=m.f(S.dice),me=S.turn;
+ if(m.kind==='atk')return v>=S.hp[1-me]?999:v;
+ if(m.kind==='heal')return Math.min(v,MAX-S.hp[me])*(S.hp[me]<40?1.4:.6);
+ return v/3*(S.hp[me]>v?1:-1);
+}
+function best(){const l=ALL.filter(m=>!S.cool[S.turn][m.id]).sort((a,b)=>score(b)-score(a));if(LV.get()==='easy'&&Math.random()<.6)return l[Math.floor(Math.random()*Math.min(4,l.length))];if(LV.get()==='medium'&&Math.random()<.25)return l[Math.min(1,l.length-1)];return l[0]}
+function cpuHold(){
+ const c={};S.dice.forEach(x=>c[x.v]=(c[x.v]||0)+1);
+ const top=+Object.keys(c).sort((a,b)=>c[b]-c[a]||b-a)[0];
+ S.dice.forEach(x=>x.h=LV.get()==='easy'&&Math.random()<.4?Math.random()<.5:x.v===top);
+}
+function cpuTurn(){
+ busy=true;draw();
+ const step=()=>{
+  roll();
+  const b=best();
+  const enough=LV.get()==='easy'?15:LV.get()==='medium'?25:30;
+  if(S.rolls===0||score(b)>=enough){later(()=>{busy=false;use(b.id)},1500);return}
+  later(()=>{cpuHold();drawDice(false);later(step,1100)},1200);
+ };
+ later(step,1000);
+}
+$('#roll').onclick=roll;
+const LV=window.Level('battle',$('#level'),()=>restart(S.cpu));
+const restart=cpu=>{busy=false;$('#win').classList.remove('on');S=fresh(cpu);draw(false)};
+$('#newg').onclick=()=>restart(S.cpu);$('#again').onclick=()=>restart(S.cpu);
+$('#mCpu').onclick=()=>{if(!S.cpu)restart(true)};$('#mPvp').onclick=()=>{if(S.cpu)restart(false)};
+const start=d=>{S=d&&d.hp?d:fresh(true);busy=false;draw(false);if(S.cpu&&S.turn===1&&!S.over)cpuTurn()};
+start(null);window.__state=()=>S;
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

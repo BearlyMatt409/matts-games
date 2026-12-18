@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roll or Bust</title>
+<meta name="claude:search" content="Roll or Bust: a push-your-luck dice game for 2 to 4 players. Roll two dice and add them up, but a 1 loses your turn points. Bank before you bust. First to 100 wins.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:12px 16px;font-weight:700;min-height:24px}
+
+.felt{display:flex;flex-direction:column;gap:14px;align-items:center}
+.dice{display:flex;gap:24px;justify-content:center}
+.die{width:clamp(90px,22vw,140px);aspect-ratio:1;filter:drop-shadow(0 6px 6px #0005)}
+.die svg{width:100%;height:100%;display:block}
+html:not([data-motion=off]) .die.spin{animation:spin .5s ease-out}
+@keyframes spin{from{transform:rotate(-200deg) scale(.7)}to{transform:none}}
+.turnpts{font:800 26px Fredoka,Nunito,sans-serif;color:#ffe2a8;text-align:center}
+.turnpts small{display:block;font:700 14px Nunito,sans-serif;color:#cdd8d2}
+.acts{display:flex;gap:12px;justify-content:center}
+.acts .btn{font-size:20px;padding:12px 26px}
+.sc{width:100%;border-collapse:collapse;margin-top:12px;background:#fffaf0;color:#2a1c12;border-radius:12px;overflow:hidden;font-weight:700}
+.sc th,.sc td{padding:8px;text-align:center;border-bottom:1px solid #e6d5b5}.sc th{background:#ecdcbd}
+.sc tr.now td{background:#fff1c9}
+.bar{height:12px;border-radius:7px;background:#e6d5b5;overflow:hidden}.bar i{display:block;height:100%;background:#4f9a5c}
+
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Roll or Bust</h1><div class="tools"><div class="seg" id="level" role="group" aria-label="Computer difficulty"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Roll two dice and add them to your turn points. Keep rolling or bank them. A 1 wipes out your turn points, and two 1s wipe out your whole score! First to 100 wins.</p>
+<div id="seats"></div>
+<div id="avbar"></div>
+<div class="felt">
+<div class="dice" id="dice"></div>
+<div class="turnpts" id="tp"></div>
+<div class="acts" id="acts"></div>
+</div>
+<div class="say" id="say" style="margin-top:14px"></div>
+<table class="sc" id="sc"></table>
+<p class="guess">My guesses, please check: a single 1 loses that turn's points, two 1s also drop your banked score to 0, and the first player to bank 100 wins straight away.</p>
+</div>
+<script src="level.js"></script><script src="cover.js"></script><script src="seats.js"></script><script src="avatar.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+const PIP={1:[[50,50]],2:[[28,28],[72,72]],3:[[28,28],[50,50],[72,72]],4:[[28,28],[72,28],[28,72],[72,72]],5:[[28,28],[72,28],[50,50],[28,72],[72,72]],6:[[28,26],[72,26],[28,50],[72,50],[28,74],[72,74]]};
+const dieSvg=v=>`<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="2" y="2" width="96" height="96" rx="18" fill="${v===1?'#ffd9cf':'#fffaf0'}"/><path d="M2 60V84a16 16 0 0 0 16 14h66a16 16 0 0 0 14-14V60q-48 26-96 0z" fill="#0001"/>${v?PIP[v].map(([a,b])=>`<circle cx="${a}" cy="${b}" r="9" fill="${v===1?'#d9472b':'#1d1a16'}"/>`).join(''):''}</svg>`;
+const GOAL=100;let G,busy=false,spin=false;
+const later=(f,t)=>{const g=G;setTimeout(()=>{if(G===g)f()},t)};
+const SE=window.Seats('bust',$('#seats'),()=>restart());
+const LV=window.Level('bust',$('#level'),()=>restart());
+const nm=i=>G.P[i].name,you=i=>nm(i)==='You';
+function restart(){busy=false;G={P:SE.get(),sc:[],turn:0,tp:0,dice:[0,0],over:false,say:''};G.sc=G.P.map(()=>0);startTurn()}
+function startTurn(){G.tp=0;G.dice=[0,0];draw();if(G.P[G.turn].cpu)cpu()}
+function roll(){if(G.over)return;const d=[1+Math.floor(Math.random()*6),1+Math.floor(Math.random()*6)];G.dice=d;spin=true;const i=G.turn;
+ if(d[0]===1&&d[1]===1){G.say=`Two 1s! ${nm(i)} ${you(i)?'lose':'loses'} this turn's points and ${you(i)?'your':'their'} whole score drops to 0!`;G.sc[i]=0;G.tp=0;return endTurn()}
+ if(d[0]===1||d[1]===1){G.say=`A 1! Bust. ${nm(i)} ${you(i)?'lose':'loses'} the ${G.tp} points from this turn.`;G.tp=0;return endTurn()}
+ G.tp+=d[0]+d[1];G.say=`${nm(i)} rolled ${d[0]} and ${d[1]}: +${d[0]+d[1]}.`;
+ if(G.sc[i]+G.tp>=GOAL&&G.P[i].cpu){draw();return later(bank,1000)}draw();if(G.P[i].cpu)cpu()}
+function bank(){if(G.over||!G.tp)return;const i=G.turn;G.sc[i]+=G.tp;
+ if(G.sc[i]>=GOAL){G.over=true;G.win=[i];const hum=G.P.filter(p=>!p.cpu).length;G.say=you(i)?`You win with ${G.sc[i]} points!`:G.P[i].cpu&&hum===1?`${nm(i)} banks ${G.tp} and wins with ${G.sc[i]}. Better luck next time.`:`${nm(i)} wins with ${G.sc[i]} points!`;G.tp=0;return draw()}
+ G.say=`${nm(i)} ${you(i)?'bank':'banks'} ${G.tp} points.`;G.tp=0;endTurn(true)}
+function endTurn(banked){busy=true;draw();later(()=>{busy=false;G.turn=(G.turn+1)%G.P.length;startTurn()},banked?1300:2000)}
+function wantRoll(){const i=G.turn,lv=LV.get(),me=G.sc[i],lead=Math.max(...G.sc.filter((_,k)=>k!==i));
+ if(G.tp===0)return true;if(me+G.tp>=GOAL)return false;
+ if(lv==='easy')return G.tp<10+Math.floor(Math.random()*12);
+ if(lv==='medium')return G.tp<18;
+ let t=18;if(lead>=GOAL-20)t=GOAL;else if(lead-me>30)t=26;else if(me-lead>30)t=14;return G.tp<t}
+function cpu(){busy=true;draw();later(()=>{busy=false;if(G.over)return;if(wantRoll())roll();else bank()},1200)}
+function AV(){Av.sync($('#avbar'),G.P,G.turn,G.over?G.win:null)}
+function draw(){AV();const i=G.turn,mine=!G.over&&!busy&&!G.P[i].cpu;
+ $('#dice').innerHTML=G.dice.map(v=>`<div class="die${spin?' spin':''}" aria-label="${v?'Die showing '+v:'Die'}">${dieSvg(v)}</div>`).join('');spin=false;
+ $('#tp').innerHTML=G.over?'':`${G.tp}<small>${you(i)?'your':nm(i)+"'s"} points this turn</small>`;
+ $('#acts').innerHTML=mine?`<button class="btn" id="rollB">Roll</button><button class="btn alt" id="bankB" ${G.tp?'':'disabled'}>Bank ${G.tp||''}</button>`:'';
+ if($('#rollB')){$('#rollB').onclick=roll;$('#bankB').onclick=bank}
+ let s=G.say;if(!G.over){if(G.P[i].cpu)s=(s?s+' ':'')+`${nm(i)} is deciding...`;else if(mine)s=(s?s+' ':'')+(G.tp?`Roll again or bank your ${G.tp}?`:`${you(i)?'Your':nm(i)+"'s"} turn. Roll the dice!`)}
+ $('#say').textContent=s;
+ $('#sc').innerHTML=`<tr><th>Player</th><th>Score</th><th style="width:45%">To ${GOAL}</th></tr>`+G.P.map((p,k)=>`<tr class="${k===i&&!G.over?'now':''}"><td>${p.name}</td><td>${G.sc[k]}</td><td><div class="bar"><i style="width:${Math.min(100,G.sc[k])}%"></i></div></td></tr>`).join('')}
+$('#newg').onclick=restart;
+restart();window.__state=()=>G;window.__rb={roll,bank};
+
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

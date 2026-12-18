@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5 Dice Frenzy</title>
+<meta name="claude:search" content="5 Dice Frenzy, a five-dice scoring game with three ways to play: Classic, Colour with coloured dice and extra colour boxes, and Battle where combos attack and numbers heal. Pick a mode with the buttons at the top.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.wrap{padding-bottom:0}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 0;max-width:720px}
+.pick{border:0;border-radius:14px;min-height:64px;padding:8px 12px;text-align:left;background:var(--card);color:var(--ink);cursor:pointer;font:800 17px Rubik,sans-serif;box-shadow:inset 0 0 0 1px var(--line),0 4px 0 var(--line)}
+.pick small{display:block;font:400 13px Rubik,sans-serif;color:var(--mute)}
+.pick[aria-pressed=true]{background:var(--yel);color:#1d1a16;box-shadow:0 4px 0 #b88f00}
+.pick[aria-pressed=true] small{color:#5a4a00}
+iframe{display:block;width:100%;border:0;min-height:500px}
+@media(max-width:480px){.pick{font-size:15px;padding:8px}.pick small{display:none}}
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<h1>5 Dice Frenzy</h1>
+<div class="modes" role="group" aria-label="Type of game" id="modes">
+<button class="pick" data-m="classic-dice">Classic<small>The standard score sheet</small></button>
+<button class="pick" data-m="colour-dice">Colour<small>Coloured dice, colour boxes</small></button>
+<button class="pick" data-m="dice-battle">Battle<small>Attack and heal to win</small></button>
+</div>
+</div>
+<iframe id="fr" title="5 Dice Frenzy game"></iframe>
+<script>
+{
+const fr=document.getElementById('fr'),btns=[...document.querySelectorAll(".pick")];
+let m='classic-dice';try{m=localStorage.getItem('mg-dice-mode')||m}catch(e){}
+function go(id){
+ m=id;try{localStorage.setItem('mg-dice-mode',id)}catch(e){}
+ btns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===id));
+ fr.style.height='700px';fr.src=id+'.html';
+}
+fr.addEventListener('load',()=>{try{const s=fr.contentDocument.createElement('style');s.textContent='h1{display:none}.wrap{padding-top:4px}';fr.contentDocument.head.appendChild(s)}catch(e){}});
+addEventListener('message',e=>{if(e.source===fr.contentWindow&&e.data&&typeof e.data.mgH==='number')fr.style.height=Math.max(400,Math.min(e.data.mgH,6000))+'px'});
+btns.forEach(b=>b.onclick=()=>{if(b.dataset.m!==m)go(b.dataset.m)});
+go(btns.some(b=>b.dataset.m===m)?m:'classic-dice');
+}
+</script>
+<script src="frame.js"></script>
+</body>
+</html>

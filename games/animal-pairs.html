@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animal Pairs</title>
+<meta name="claude:search" content="Animal Pairs: a memory matching game with the animal faces. Turn over two cards at a time and find every pair. Play alone or against people and computers.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:12px 16px;font-weight:700;min-height:24px}
+
+.mg{display:grid;gap:clamp(6px,1.4vw,12px);margin:0 auto;max-width:720px}
+.mc{aspect-ratio:3/4;border:0;padding:0;border-radius:14px;cursor:pointer;position:relative;perspective:600px;background:none}
+.mc .fc{position:absolute;inset:0;border-radius:14px;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:grid;place-items:center}
+html:not([data-motion=off]) .mc .fc{transition:transform .35s}
+.mc .bk{background:repeating-linear-gradient(45deg,#b5583a 0 8px,#a54d31 8px 16px);box-shadow:inset 0 0 0 4px #fff6e3,inset 0 0 0 7px #f2bf5e,0 4px 8px #0005}
+.mc .bk::after{content:"?";font:900 clamp(22px,5vw,40px) Fredoka,sans-serif;color:#fff6e3cc}
+.mc .fr{background:linear-gradient(#fffaf0,#f3e3c6);transform:rotateY(180deg);box-shadow:0 4px 8px #0005}
+.mc .fr img{width:86%;height:auto}
+.mc.up .bk{transform:rotateY(180deg)}.mc.up .fr{transform:none}
+.mc.got .fr{box-shadow:0 0 0 4px var(--c,#2f8a4a),0 4px 8px #0005}
+.mc.got{cursor:default;opacity:.92}
+.score{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:0 0 12px}
+.score span{background:var(--c);color:#fff;font-weight:800;border-radius:999px;padding:6px 14px;font-size:17px;box-shadow:0 3px 0 #0003}
+.score span.now{outline:3px solid #ffe2a8}
+.modes{margin:0 0 10px}
+
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Animal Pairs</h1><div class="tools"><div class="seg" id="mode" role="group" aria-label="Players"><button data-m="solo">Solo</button><button data-m="multi">With players</button></div><div class="seg" id="level" role="group" aria-label="Difficulty"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Turn over two cards. If they match, you keep them and go again. Find all the pairs!</p>
+<div id="seats"></div>
+<div id="avbar"></div>
+<div class="score" id="score"></div>
+<div class="mg" id="grid"></div>
+<div class="say" id="say" style="margin-top:14px"></div>
+<p class="guess">My guesses, please check: Easy has 6 pairs, Medium 9 and Hard all 12 animals. With players, finding a pair gives you another go and most pairs wins. Easy computers forget a lot; Hard ones remember almost everything.</p>
+</div>
+<script src="level.js"></script><script src="cover.js"></script><script src="seats.js"></script><script src="avatar.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+const ANIM=[['lion','Lion'],['bear','Bear'],['tiger','Tiger'],['panther','Panther'],['wolf','Wolf'],['redpanda','Red panda'],['fox','Fox'],['dog','Golden retriever'],['owl','Owl'],['eagle','Eagle'],['giraffe','Giraffe'],['panda','Panda']];
+const COL=['#d9472b','#2f6ee0','#2f8a4a','#8a4fc2'],PAIRS={easy:6,medium:9,hard:12},COLS={easy:4,medium:6,hard:6},MEM={easy:.35,medium:.65,hard:.95};
+let G,busy=false,mode='solo';try{mode=localStorage.getItem('mg-pairs-mode')||'solo'}catch(e){}
+const later=(f,t)=>{const g=G;setTimeout(()=>{if(G===g)f()},t)};
+const SE=window.Seats('pairs',$('#seats'),()=>restart());
+const LV=window.Level('pairs',$('#level'),()=>restart());
+const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function restart(){busy=false;const lv=LV.get(),n=PAIRS[lv];const pick=shuf(ANIM.slice()).slice(0,n);
+ const P=mode==='solo'?[{name:'You'}]:SE.get();
+ G={P,lv,cards:shuf([...pick,...pick].map(a=>({id:a[0],label:a[1],up:false,got:-1}))),open:[],turn:0,got:P.map(()=>0),tries:0,t0:Date.now(),mem:new Map(),over:false,say:''};
+ $('#seats').hidden=mode==='solo';draw();next()}
+const nm=i=>G.P[i].name,you=i=>nm(i)==='You';
+function see(i){if(Math.random()<MEM[G.lv])G.mem.set(i,G.cards[i].id)}
+function flip(i){const c=G.cards[i];if(busy&&!G.P[G.turn].cpu)return;if(c.up||c.got>=0||G.open.length>=2||G.over)return;
+ c.up=true;G.open.push(i);see(i);
+ if(G.open.length===2){const [a,b]=G.open.map(k=>G.cards[k]);G.tries++;
+  if(a.id===b.id){a.got=b.got=G.turn;G.got[G.turn]++;G.open=[];
+   G.say=mode==='solo'?`A pair of ${a.label.toLowerCase()}s!`:`${nm(G.turn)} ${you(G.turn)?'find':'finds'} a pair of ${a.label.toLowerCase()}s and ${you(G.turn)?'go':'goes'} again.`;
+   if(G.cards.every(c=>c.got>=0))return finish();draw();return next()}
+  G.say=mode==='solo'?'Not a match. Remember where they are!':`Not a match.`;busy=true;draw();
+  later(()=>{G.cards.forEach(c=>{if(c.got<0)c.up=false});G.open=[];busy=false;if(mode!=='solo')G.turn=(G.turn+1)%G.P.length;draw();next()},1500);return}
+ draw()}
+function finish(){G.over=true;G.end=Date.now();
+ if(mode==='solo'){G.win=[0];G.say=`You win! All ${G.cards.length/2} pairs found in ${G.tries} tries.`}
+ else{const m=Math.max(...G.got);G.win=G.P.map((_,k)=>k).filter(k=>G.got[k]===m);
+  G.say=G.win.length>1?`It's a tie between ${G.win.map(nm).join(' and ')}!`:you(G.win[0])?`You win with ${m} pairs!`:G.P[G.win[0]].cpu&&G.P.filter(p=>!p.cpu).length===1?`${nm(G.win[0])} wins with ${m} pairs. Better luck next time.`:`${nm(G.win[0])} wins with ${m} pairs!`}
+ draw()}
+function next(){if(G.over||mode==='solo'||!G.P[G.turn].cpu)return;busy=true;draw();
+ const known=[...G.mem.entries()].filter(([i])=>G.cards[i].got<0);
+ const pair=(()=>{for(const [i,id] of known)for(const [j,id2] of known)if(i!==j&&id===id2)return [i,j];return null})();
+ const unknown=()=>G.cards.map((c,i)=>i).filter(i=>G.cards[i].got<0&&!G.cards[i].up&&!G.mem.has(i));
+ const anyDown=()=>G.cards.map((c,i)=>i).filter(i=>G.cards[i].got<0&&!G.cards[i].up);
+ const r=a=>a[Math.floor(Math.random()*a.length)];
+ later(()=>{let a=pair?pair[0]:(unknown().length?r(unknown()):r(anyDown()));flip(a);
+  later(()=>{let b;if(pair)b=pair[1];else{const id=G.cards[a].id;const m=[...G.mem.entries()].find(([i,x])=>i!==a&&x===id&&G.cards[i].got<0);b=m?m[0]:(unknown().length?r(unknown()):r(anyDown()))}
+   flip(b)},900)},900)}
+function AV(){Av.sync($('#avbar'),G.P,mode==='solo'?-1:G.turn,G.over?G.win:null)}
+function draw(){AV();$('#grid').style.gridTemplateColumns=`repeat(${COLS[G.lv]},minmax(0,1fr))`;
+ $('#grid').innerHTML=G.cards.map((c,i)=>`<button class="mc${c.up||c.got>=0?' up':''}${c.got>=0?' got':''}" style="--c:${mode==='solo'?'#2f8a4a':COL[c.got]||''}" data-i="${i}" aria-label="${c.up||c.got>=0?c.label:'Face-down card'}"><span class="fc bk"></span><span class="fc fr"><img src="avatars/${c.id}.webp" alt=""></span></button>`).join('');
+ $$('#grid .mc').forEach(b=>b.onclick=()=>{if(mode!=='solo'&&G.P[G.turn].cpu)return;flip(+b.dataset.i)});
+ $('#score').innerHTML=mode==='solo'?`<span style="--c:#4f7a5a">Tries: ${G.tries}</span><span style="--c:#4f7a5a">Pairs: ${G.got[0]} / ${G.cards.length/2}</span>`:G.P.map((p,k)=>`<span style="--c:${COL[k]}" class="${k===G.turn&&!G.over?'now':''}">${p.name}: ${G.got[k]}</span>`).join('');
+ $$('#mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
+ let s=G.say;if(!G.over&&mode!=='solo'){s=(s?s+' ':'')+(G.P[G.turn].cpu?`${nm(G.turn)} is thinking...`:G.open.length<2?`${you(G.turn)?'Your':nm(G.turn)+"'s"} turn. Turn over two cards.`:'')}
+ else if(!G.over&&!s)s='Turn over two cards. Find all the matching pairs.';$('#say').textContent=s}
+$$('#mode button').forEach(b=>b.onclick=()=>{if(b.dataset.m===mode)return;mode=b.dataset.m;try{localStorage.setItem('mg-pairs-mode',mode)}catch(e){}restart()});
+$('#newg').onclick=restart;
+restart();window.__state=()=>G;window.__pr={flip};
+
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

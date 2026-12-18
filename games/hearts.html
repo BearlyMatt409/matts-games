@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearts</title>
+<meta name="claude:search" content="Hearts card game for four: avoid taking hearts and the queen of spades. Lowest score when someone reaches 100 wins. Play with people, computers or a mix.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:12px 16px;font-weight:700;min-height:24px}
+
+#seats .seats>.seg{display:none}
+.felt{--cw:min(calc((100vw - 60px)/9.5),76px);display:flex;flex-direction:column;gap:14px}
+.table{display:grid;grid-template-columns:1fr auto 1fr;grid-template-rows:auto auto auto;gap:8px;align-items:center;justify-items:center;min-height:calc(var(--cw)*3.4)}
+.spot{display:flex;flex-direction:column;align-items:center;gap:4px;font-weight:800;color:#efe3d0;font-size:14px;text-align:center}
+.spot .slot{cursor:default}
+.spot.now b{color:#ffe2a8;text-decoration:underline}
+.s0{grid-area:3/2}.s1{grid-area:2/1}.s2{grid-area:1/2}.s3{grid-area:2/3}
+.mid{grid-area:2/2;font-weight:800;color:#ffe2a8;text-align:center;max-width:180px}
+.hand{display:flex;justify-content:center;flex-wrap:wrap;row-gap:8px}
+.hand .c{margin-right:calc(var(--cw)*-.32)}
+.hand .c:last-child{margin-right:0}
+.hand .c.ok{cursor:pointer}
+.hand .c.no{filter:brightness(.72)}
+.hand .c.pick{transform:translateY(-12px);box-shadow:0 0 0 3px #f2bf5e!important}
+.zone h2{margin:0 0 8px;font-size:15px;color:#cdd8d2;text-align:center}
+.sc{width:100%;border-collapse:collapse;margin-top:12px;background:#fffaf0;color:#2a1c12;border-radius:12px;overflow:hidden;font-weight:700}
+.sc th,.sc td{padding:6px 8px;text-align:center;border-bottom:1px solid #e6d5b5}
+.sc th{background:#ecdcbd}
+.acts{display:flex;justify-content:center;gap:10px;margin-top:4px}
+
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Hearts</h1><div class="tools"><div class="seg" id="level" role="group" aria-label="Computer difficulty"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Four players. Try not to win tricks that hold hearts (1 point each) or the queen of spades (13 points). Lowest score wins.</p>
+<div id="seats"></div>
+<div id="avbar"></div>
+<div class="felt">
+<div class="table" id="table"></div>
+<div class="zone"><h2 id="handH">Your hand</h2><div class="hand" id="hand"></div><div class="acts" id="acts"></div></div>
+</div>
+<div class="say" id="say" style="margin-top:14px"></div>
+<table class="sc" id="sc"></table>
+<p class="guess">My guesses, please check: passing goes left, right, across, then no pass, and repeats. The 2 of clubs leads first, and no points can be played on the first trick unless you have no choice. Hearts can only be led once one has been played. Taking all 26 points gives everyone else 26 instead. The game ends when someone reaches 100.</p>
+</div>
+<script src="cards.js"></script><script src="level.js"></script><script src="cover.js"></script><script src="seats.js"></script><script src="avatar.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+const K=window.CARDS;let G,busy=false,picks=[];
+const later=(f,t)=>{const g=G;setTimeout(()=>{if(G===g)f()},t)};
+try{const v=JSON.parse(localStorage.getItem('mg-seats-hearts'));if(!Array.isArray(v)||v.length!==4)localStorage.setItem('mg-seats-hearts',JSON.stringify(['p','c','c','c']))}catch(e){}
+const SE=window.Seats('hearts',$('#seats'),()=>restart());
+const LV=window.Level('hearts',$('#level'),()=>restart());
+const ORD={c:0,d:1,s:2,h:3},rk=c=>c.r===1?14:c.r,key=c=>c.s+c.r,isQS=c=>c.s==='s'&&c.r===12;
+const pts=c=>c.s==='h'?1:isQS(c)?13:0;
+const sortH=h=>h.sort((a,b)=>ORD[a.s]-ORD[b.s]||rk(a)-rk(b));
+const PASS=['left','right','across','none'];
+const humans=()=>G.P.filter(p=>!p.cpu).length;
+const nm=i=>G.P[i].name,you=i=>nm(i)==='You';
+function fresh(P){return{P,tot:[0,0,0,0],hist:[],hand:0,view:P.findIndex(p=>!p.cpu)}}
+function deal(){const d=K.deck();G.H=[0,1,2,3].map(i=>sortH(d.slice(i*13,i*13+13)));G.took=[0,0,0,0];G.trick=[];G.broken=false;G.first=true;G.over=false;
+ G.dir=PASS[G.hand%4];G.passed=[null,null,null,null];G.phase=G.dir==='none'?'play':'pass';G.lead=null;G.say='';
+ if(G.phase==='play')startPlay();else passTurn()}
+const passTo=i=>G.dir==='left'?(i+1)%4:G.dir==='right'?(i+3)%4:(i+2)%4;
+function cpuPass(i){const h=G.H[i].slice(),lvl=LV.get();if(lvl==='easy')return K.shuffle(h).slice(0,3);
+ const score=c=>{let s=rk(c);if(isQS(c))s+=40;if(c.s==='s'&&rk(c)>12)s+=30;if(c.s==='h')s+=8;const n=h.filter(x=>x.s===c.s).length;if(lvl==='hard'&&n<=3&&c.s!=='s')s+=12-n*3;if(c.s==='s'&&rk(c)<12)s-=20;return s};
+ return h.sort((a,b)=>score(b)-score(a)).slice(0,3)}
+function passTurn(){const i=G.passed.findIndex((p,k)=>!p&&!G.P[k].cpu);
+ G.P.forEach((p,k)=>{if(p.cpu&&!G.passed[k])G.passed[k]=cpuPass(k)});
+ if(i<0){G.passed.forEach((cs,k)=>{G.H[k]=G.H[k].filter(c=>!cs.some(x=>key(x)===key(c)))});
+  G.passed.forEach((cs,k)=>{G.H[passTo(k)].push(...cs);sortH(G.H[passTo(k)])});
+  const v=G.view;G.say=humans()===1?`You passed 3 cards ${G.dir} and got ${G.passed.find((cs,k)=>passTo(k)===v).map(K.name).join(', ')}.`:`Everyone has passed ${G.dir}.`;
+  startPlay();return}
+ picks=[];if(humans()>1&&G.view!==i){G.view=-1;draw();Cover.show(`Pass to ${nm(i)}`,`${nm(i)}, choose 3 cards to pass ${G.dir}.`,`I'm ${nm(i)}`,()=>{G.view=i;draw()})}
+ else{G.view=i;draw()}}
+function startPlay(){G.phase='play';G.turn=G.H.findIndex(h=>h.some(c=>c.s==='c'&&c.r===2));G.lead=G.turn;draw();later(go,humans()>1?0:900)}
+function legal(i){const h=G.H[i];if(!G.trick.length){if(G.first)return h.filter(c=>c.s==='c'&&c.r===2);
+  const nh=h.filter(c=>c.s!=='h');return G.broken||!nh.length?h:nh}
+ const ls=G.trick[0].c.s,f=h.filter(c=>c.s===ls);if(f.length)return f;
+ if(G.first){const safe=h.filter(c=>!pts(c));if(safe.length)return safe}return h}
+function winner(){const ls=G.trick[0].c.s;let b=G.trick[0];for(const t of G.trick)if(t.c.s===ls&&rk(t.c)>rk(b.c))b=t;return b.p}
+function cpuPlay(i){const L=legal(i),lvl=LV.get(),r=a=>a[Math.floor(Math.random()*a.length)],lo=a=>a.reduce((x,y)=>rk(y)<rk(x)?y:x),hi=a=>a.reduce((x,y)=>rk(y)>rk(x)?y:x);
+ if(lvl==='easy'&&Math.random()<0.7)return r(L);
+ if(!G.trick.length){const nq=L.filter(c=>!(c.s==='s'&&rk(c)>=12));const pool=nq.length?nq:L;
+  if(lvl==='hard'){const by={};pool.forEach(c=>(by[c.s]=by[c.s]||[]).push(c));const short=Object.values(by).sort((a,b)=>a.length-b.length)[0];return lo(short)}return lo(pool)}
+ const ls=G.trick[0].c.s,cur=G.trick.reduce((b,t)=>t.c.s===ls&&rk(t.c)>rk(b.c)?t:b,G.trick[0]).c,trickPts=G.trick.reduce((a,t)=>a+pts(t.c),0);
+ if(L[0].s===ls){const und=L.filter(c=>rk(c)<rk(cur));
+  if(und.length){const notQ=und.filter(c=>!isQS(c));return hi(notQ.length?notQ:und)}
+  if(G.trick.length===3&&!trickPts){const nq=L.filter(c=>!isQS(c));return hi(nq.length?nq:L)}
+  const nq=L.filter(c=>!isQS(c));return lo(nq.length?nq:L)}
+ const q=L.find(isQS);if(q)return q;const hs=L.filter(c=>c.s==='h');if(hs.length)return hi(hs);const bigS=L.filter(c=>c.s==='s'&&rk(c)>12);if(bigS.length)return hi(bigS);return hi(L)}
+function play(i,c){G.H[i]=G.H[i].filter(x=>key(x)!==key(c));G.trick.push({p:i,c});if(c.s==='h'&&!G.broken){G.broken=true}
+ G.say=`${nm(i)} ${you(i)?'play':'plays'} the ${K.name(c)}.`;
+ if(G.trick.length<4){G.turn=(i+1)%4;draw();later(go,G.P[G.turn].cpu?900:250);return}
+ const w=winner(),p=G.trick.reduce((a,t)=>a+pts(t.c),0);G.took[w]+=p;busy=true;G.turn=-1;
+ G.say+=` ${nm(w)} ${you(w)?'take':'takes'} the trick${p?` with ${p} point${p>1?'s':''}`:''}.`;draw();
+ later(()=>{G.trick=[];G.first=false;busy=false;G.turn=w;G.lead=w;if(G.H[w].length)go();else endHand()},1700)}
+function go(){if(G.phase!=='play'||G.over||busy||G.turn<0)return;const i=G.turn;
+ if(G.P[i].cpu){busy=true;draw();later(()=>{busy=false;if(G.turn===i&&G.phase==='play')play(i,cpuPlay(i))},900);return}
+ if(humans()>1&&G.view!==i){G.view=-1;draw();Cover.show(`Pass to ${nm(i)}`,G.say,`I'm ${nm(i)}`,()=>{G.view=i;draw()});return}
+ G.view=i;draw()}
+function endHand(){let add=G.took.slice();const moon=add.findIndex(x=>x===26);if(moon>=0){add=add.map((_,k)=>k===moon?0:26)}
+ add.forEach((x,k)=>G.tot[k]+=x);G.hist.push(add);G.hand++;G.phase='done';
+ G.say=moon>=0?`${nm(moon)} ${you(moon)?'shoot':'shoots'} the moon! Everyone else takes 26.`:`Hand over. ${G.P.map((_,k)=>`${nm(k)} ${add[k]}`).join(', ')}.`;
+ if(G.tot.some(t=>t>=100)){const m=Math.min(...G.tot);G.win=G.tot.map((t,k)=>t===m?k:-1).filter(k=>k>=0);G.over=true;
+  const hw=G.win.filter(k=>!G.P[k].cpu);G.say+=' '+(G.win.length>1?`It's a tie between ${G.win.map(nm).join(' and ')}!`:you(G.win[0])?`You win with ${m} points!`:hw.length?`${nm(G.win[0])} wins the game with ${m} points!`:`${nm(G.win[0])} wins with ${m} points. Better luck next time.`)}
+ if(humans()>1)G.view=G.P.findIndex(p=>!p.cpu);draw()}
+function AV(){Av.sync($('#avbar'),G.P,G.phase==='play'?G.turn:-1,G.over?G.win:null)}
+function draw(){AV();const v=G.view,me=v>=0?G.H[v]:[];const myTurn=G.phase==='play'&&!busy&&!Cover.on()&&G.turn===v&&v>=0&&!G.P[v].cpu;
+ const L=myTurn?legal(v).map(key):[];const base=v>=0?v:Math.max(0,G.P.findIndex(p=>!p.cpu));
+ $('#table').innerHTML=[0,1,2,3].map(k=>{const i=(base+k)%4,t=G.trick.find(x=>x.p===i);
+  return `<div class="spot s${k}${G.turn===i&&G.phase==='play'?' now':''}">${k?`<b>${nm(i)}</b>`:''}${t?K.html(t.c,{}):'<div class="slot"></div>'}${k?`<small>${G.H[i].length} cards · ${G.took[i]} pts</small>`:`<small>${G.took[i]} pts this hand</small>`}</div>`}).join('')+
+  `<div class="mid">${G.phase==='pass'?`Passing ${G.dir}`:G.phase==='play'?(G.broken?'Hearts are broken':'Hearts not broken yet'):''}</div>`;
+ $('#handH').textContent=v<0?'Hand hidden':humans()>1?`${nm(v)}'s hand`:'Your hand';
+ const pass=G.phase==='pass'&&v>=0&&!G.passed[v];
+ $('#hand').innerHTML=v<0?'':me.map(c=>{const k=key(c),ok=myTurn?L.includes(k):pass;return K.html(c,{btn:1,cls:(ok?'ok':(myTurn?'no':''))+(pass&&picks.includes(k)?' pick':''),attrs:`data-k="${k}" ${ok?'':'disabled'}`})}).join('');
+ $$('#hand [data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k,c=me.find(x=>key(x)===k);
+  if(pass){picks=picks.includes(k)?picks.filter(x=>x!==k):picks.length<3?[...picks,k]:picks;draw();return}
+  if(myTurn)play(v,c)});
+ $('#acts').innerHTML=pass?`<button class="btn" id="passB" ${picks.length===3?'':'disabled'}>Pass these 3 ${G.dir}</button>`:G.phase==='done'&&!G.over?`<button class="btn" id="nextB">Next hand</button>`:'';
+ if($('#passB'))$('#passB').onclick=()=>{G.passed[v]=picks.map(k=>me.find(c=>key(c)===k));picks=[];passTurn()};
+ if($('#nextB'))$('#nextB').onclick=deal;
+ let s=G.say;if(pass)s=`Pick 3 cards to pass ${G.dir} to ${nm(passTo(v))}. ${picks.length}/3 chosen.`;
+ else if(myTurn)s=(s?s+' ':'')+(G.first&&!G.trick.length?'You lead the 2 of clubs.':`${humans()>1?nm(v)+', your':'Your'} turn. Tap a bright card to play it.`);
+ else if(G.phase==='play'&&G.turn>=0&&G.P[G.turn].cpu)s=(s?s+' ':'')+`${nm(G.turn)} is thinking...`;
+ $('#say').textContent=s;
+ $('#sc').innerHTML=`<tr><th>Hand</th>${G.P.map((p,k)=>`<th>${nm(k)}</th>`).join('')}</tr>`+G.hist.map((h,n)=>`<tr><td>${n+1}</td>${h.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')+`<tr><th>Total</th>${G.tot.map(t=>`<th>${t}</th>`).join('')}</tr>`}
+function restart(){busy=false;picks=[];Cover.hide();G=fresh(SE.get());deal()}
+$('#newg').onclick=restart;
+restart();window.__state=()=>G;window.__h={legal,cpuPlay};
+
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

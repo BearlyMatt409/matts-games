@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spider Solitaire</title>
+<meta name="claude:search" content="Spider solitaire with two decks: build runs from king down to ace in one suit to clear them off the table. Easy uses one suit, Medium two, Hard all four.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+<style>
+.say{background:#fffdf6;color:#1d1a16;border-radius:14px;padding:12px 16px;font-weight:700;min-height:24px}
+
+.felt{--cw:min(calc((100vw - 96px)/10.9),84px);--gap:min(.9vw,10px)}
+.toprow{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--gap);margin-bottom:calc(var(--gap)*2)}
+.grp{display:flex;gap:calc(var(--cw)*-.55)}
+.grp .c{margin-right:calc(var(--cw)*-.7)}
+.tab{display:grid;grid-template-columns:repeat(10,var(--cw));gap:var(--gap);justify-content:center}
+.col{position:relative;min-height:calc(var(--cw)*1.4)}
+.col>div{position:absolute;left:0}
+.c{cursor:pointer}
+.stock{display:flex;align-items:center;gap:10px;font-weight:800;color:#efe3d0}
+.stock .c{cursor:pointer}
+.stats{display:flex;gap:16px;flex-wrap:wrap;font-weight:700;color:#efe3d0;margin:0 0 10px}
+.stats b{color:#ffe2a8}
+
+</style>
+<link rel="stylesheet" href="theme.css">
+<script src="size.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>Spider Solitaire</h1><div class="tools"><div class="seg" id="level" role="group" aria-label="Difficulty"></div><button class="btn" id="newg">New game</button></div></div>
+<p class="sub">Build runs from king down to ace. A full run in one suit clears off the table. Clear all eight to win.</p>
+
+<div id="avbar"></div>
+<div class="stats" id="stats"></div>
+<div class="felt" id="felt"></div>
+<div class="say" id="say" style="margin-top:14px"></div>
+<p class="guess">My guesses, please check: it uses two decks. Easy has one suit, Medium two suits and Hard all four. You can only deal a new row when no column is empty.</p>
+</div>
+<script src="cards.js"></script><script src="level.js"></script><script src="cover.js"></script><script src="avatar.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+const K=window.CARDS;let G,sel=null;
+const LV=window.Level('spider',$('#level'),()=>restart());
+const top=a=>a[a.length-1];
+function fresh(){const lvl=LV.get(),suits={easy:['s'],medium:['s','h'],hard:['s','h','d','c']}[lvl];let d=[];
+ for(let k=0;k<8/suits.length;k++)for(const s of suits)for(let r=1;r<=13;r++)d.push({s,r,up:false});K.shuffle(d);
+ const tab=[...Array(10)].map((_,i)=>d.splice(0,i<4?6:5));tab.forEach(c=>top(c).up=true);
+ return{lvl,tab,stock:d,done:[],moves:0,t0:Date.now(),won:false,say:''}}
+function runFrom(col,j){if(!col[j]||!col[j].up)return false;for(let k=j+1;k<col.length;k++)if(col[k].s!==col[k-1].s||col[k].r!==col[k-1].r-1)return false;return true}
+function canMove(i,j,d){if(i===d)return false;const c=G.tab[i][j],dc=G.tab[d];return !dc.length||top(dc).r===c.r+1}
+function move(i,j,d){if(!runFrom(G.tab[i],j)||!canMove(i,j,d))return false;const cs=G.tab[i].splice(j);G.tab[d].push(...cs);flip(i);G.moves++;clear(d);return true}
+function flip(i){const c=G.tab[i];if(c.length&&!top(c).up)top(c).up=true}
+function clear(d){const c=G.tab[d];if(c.length<13)return;const j=c.length-13;if(c[j].r===13&&runFrom(c,j)){const run=c.splice(j);G.done.push(run[0].s);flip(d);G.say='A full run from king to ace! It goes off the table.'}}
+function deal(){if(!G.stock.length)return;if(G.tab.some(c=>!c.length)){G.say='Fill every empty column before dealing a new row.';return draw()}
+ sel=null;G.tab.forEach((c,i)=>{const x=G.stock.pop();x.up=true;c.push(x)});G.moves++;G.say='';G.tab.forEach((_,i)=>clear(i));after()}
+function best(i,j){const c=G.tab[i][j];const opts=[];
+ G.tab.forEach((col,d)=>{if(d===i||!canMove(i,j,d))return;opts.push([d,col.length?(top(col).s===c.s?3:2):1])});
+ opts.sort((a,b)=>b[1]-a[1]);if(opts.length&&!(opts[0][1]===1&&j===0)){move(i,j,opts[0][0]);return true}return false}
+function tap(i,j){if(G.won)return;G.say='';const col=G.tab[i];
+ if(sel){const [si,sj]=sel;sel=null;if(si===i&&(sj===j||j===undefined)){if(!best(si,sj))G.say='That has nowhere to go right now.';return after()}
+  if(!move(si,sj,i))G.say="That can't go there. Cards go on a card one higher.";return after()}
+ if(j===undefined||!col[j])return after();
+ if(!col[j].up)return after();
+ if(!runFrom(col,j)){G.say='Only a run of one suit, going down in order, can move together.';return after()}
+ sel=[i,j];after()}
+function after(){if(G.done.length===8){G.won=true;G.say=`You win! All eight runs cleared in ${G.moves} moves.`}draw()}
+function AV(){Av.sync($('#avbar'),[{name:'You'}],-1,G.won?[0]:null)}
+const clock=()=>{const s=Math.floor(((G.end||Date.now())-G.t0)/1000);return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`};
+function draw(){AV();if(G.won&&!G.end)G.end=Date.now();
+ const deals=Math.ceil(G.stock.length/10);
+ let h=`<div class="toprow"><div class="stock">${deals?`${[...Array(deals)].map((_,k)=>K.html(null,{btn:1,back:1,attrs:`data-k="s" aria-label="Deal a new row, ${deals} left" style="margin-right:calc(var(--cw)*-.8)"`})).join('')}<span style="margin-left:calc(var(--cw)*.9)">Tap to deal (${deals} left)</span>`:'<span>No more deals</span>'}</div>`;
+ h+=`<div class="grp">${G.done.map(s=>K.html({s,r:13},{})).join('')}</div></div><div class="tab">`;
+ h+=G.tab.map((col,i)=>{let y=[];const parts=col.map((c,j)=>{const t=y.length?y.join(' + '):'0px';y.push(c.up?'var(--cw)*.27':'var(--cw)*.1');return `<div style="top:calc(${t})">${K.html(c.up?c:null,{btn:1,back:!c.up,cls:sel&&sel[0]===i&&j>=sel[1]?'sel':'',attrs:`data-k="t" data-i="${i}" data-j="${j}"`})}</div>`});
+  return `<div class="col" style="height:calc(var(--cw)*1.4 + ${y.slice(0,-1).join(' + ')||'0px'})">${col.length?parts.join(''):`<button class="slot" data-k="t" data-i="${i}" aria-label="Empty column"></button>`}</div>`}).join('');
+ $('#felt').innerHTML=h+'</div>';
+ $$('#felt [data-k]').forEach(b=>b.onclick=e=>{e.stopPropagation();if(b.dataset.k==='s')return deal();tap(+b.dataset.i,b.dataset.j===undefined?undefined:+b.dataset.j)});
+ $('#stats').innerHTML=`<span>Moves <b>${G.moves}</b></span><span>Time <b id="tm">${clock()}</b></span><span>Runs cleared <b>${G.done.length} / 8</b></span>`;
+ $('#say').textContent=G.say||(sel?'Now tap the column it should go on.':'Tap a card, then tap the column it should go on. Tap a card twice to send it to the best spot.')}
+function restart(){sel=null;G=fresh();draw()}
+$('#newg').onclick=restart;
+setInterval(()=>{if(G&&!G.won){const e=document.getElementById('tm');if(e)e.textContent=clock()}},1000);
+restart();window.__state=()=>G;window.__sp={tap,deal,move,after};
+
+}
+</script>
+<script src="rules.js"></script>
+<script src="theme.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>
